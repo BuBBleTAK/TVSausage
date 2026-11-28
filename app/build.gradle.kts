@@ -55,6 +55,11 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    lint {
+        // Toutes les erreurs dans le log de la CI, pas seulement la première.
+        textReport = true
+        textOutput = file("stdout")
+    }
 }
 
 android.testOptions.unitTests.isIncludeAndroidResources = true

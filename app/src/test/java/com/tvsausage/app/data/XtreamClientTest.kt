@@ -82,7 +82,7 @@ class XtreamMediaParsingTest {
 
     @Test
     fun decodesShortEpg() {
-        val title = java.util.Base64.getEncoder().encodeToString("Le 20h".toByteArray())
+        val title = okio.ByteString.Companion.run { "Le 20h".encodeUtf8().base64() }
         val entries = XtreamClient.parseShortEpg(
             json("""{"epg_listings":[{"title":"$title","description":"","start_timestamp":"1700000000","stop_timestamp":"1700001800"}]}"""),
         )

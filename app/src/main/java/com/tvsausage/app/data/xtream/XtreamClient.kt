@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeToSequence
 import okhttp3.HttpUrl
+import okio.ByteString.Companion.decodeBase64
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -318,8 +319,8 @@ class XtreamClient(
 
         private fun decodeBase64(value: String?): String {
             if (value.isNullOrEmpty()) return ""
-            return runCatching { String(java.util.Base64.getMimeDecoder().decode(value), Charsets.UTF_8) }
-                .getOrDefault(value).trim()
+            // Okio : fonctionne dès Android 7 (java.util.Base64 exige Android 8).
+            return (value.decodeBase64()?.utf8() ?: value).trim()
         }
 
         private val YEAR = Regex("""\b(19[0-9]{2}|20[0-9]{2})\b""")
