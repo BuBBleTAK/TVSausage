@@ -27,6 +27,14 @@ import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Icon
+import androidx.tv.material3.OutlinedButton
+import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.settings.SettingsScreen
 import com.tvsausage.app.ui.vod.MediaBrowserScreen
@@ -46,6 +54,9 @@ fun HomeScreen(
     val moviesVm: MediaViewModel = viewModel(key = "vod") { MediaViewModel(container, MediaKind.VOD) }
     val seriesVm: MediaViewModel = viewModel(key = "series") { MediaViewModel(container, MediaKind.SERIES) }
     val refreshing by liveVm.refreshing.collectAsStateWithLifecycle()
+    val epgLoading by liveVm.epgLoading.collectAsStateWithLifecycle()
+    val refreshFailed by liveVm.refreshFailed.collectAsStateWithLifecycle()
+    val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     val tabs = listOf(
         stringResource(R.string.tab_live),
@@ -74,13 +85,13 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.weight(1f))
-            if (refreshing) {
-                Text(
-                    stringResource(R.string.refreshing),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            RefreshButton(
+                refreshing = refreshing,
+                epgLoading = epgLoading,
+                failed = refreshFailed,
+                enabled = playlistId != PlaylistRepository.NO_PLAYLIST,
+                onClick = liveVm::refreshActive,
+            )
         }
         Box(Modifier.fillMaxSize().padding(top = 16.dp)) {
             when (tab) {
@@ -89,6 +100,43 @@ fun HomeScreen(
                 2 -> MediaBrowserScreen(vm = seriesVm, onOpen = onOpenSeries)
                 else -> SettingsScreen(onAddPlaylist = onAddPlaylist)
             }
+        }
+    }
+}
+
+/** Bouton « Actualiser » toujours visible en haut à droite, avec l'état de la mise à jour. */
+@Composable
+private fun RefreshButton(
+    refreshing: Boolean,
+    epgLoading: Boolean,
+    failed: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val status = when {
+            refreshing -> stringResource(R.string.refreshing)
+            epgLoading -> stringResource(R.string.epg_loading)
+            failed -> stringResource(R.string.refresh_failed)
+            else -> null
+        }
+        if (status != null) {
+            Text(
+                status,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (failed && !refreshing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled && !refreshing,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            scale = ButtonDefaults.scale(focusedScale = 1.05f),
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.refresh), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

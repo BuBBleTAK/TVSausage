@@ -6,6 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -19,6 +20,9 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.tvsausage.app.BuildConfig
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 data class TrackOption(
@@ -95,6 +99,25 @@ class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean =
         .apply { if (id != null) setMediaId(id) }
         .apply { if (forceHls || looksLikeHls(url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
         .build()
+
+    /** Incrémenté à chaque changement de pistes : les panneaux d'options relisent alors la liste. */
+    private val _tracksVersion = MutableStateFlow(0)
+    val tracksVersion: StateFlow<Int> = _tracksVersion.asStateFlow()
+
+    init {
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                _tracksVersion.value++
+            }
+        })
+    }
+
+    fun isTextDisabled(): Boolean =
+        exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+
+    fun togglePause() {
+        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+    }
 
     fun play(url: String, userAgent: String?, referrer: String?, forceHls: Boolean) {
         currentUrl = url

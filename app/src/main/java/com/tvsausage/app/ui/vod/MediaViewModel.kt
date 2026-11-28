@@ -49,6 +49,20 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
     /** Id du dernier élément ouvert, pour redonner le focus au retour de la fiche. */
     var lastOpenedId: Long = -1L
 
+    private var focusRestorePending = false
+
+    fun onOpen(id: Long) {
+        lastOpenedId = id
+        focusRestorePending = true
+    }
+
+    /** Vrai une seule fois, au retour de la fiche : on ne vole jamais le focus des onglets. */
+    fun consumeFocusRestore(): Boolean {
+        val pending = focusRestorePending
+        focusRestorePending = false
+        return pending
+    }
+
     private var infoJob: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)

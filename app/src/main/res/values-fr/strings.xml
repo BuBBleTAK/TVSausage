@@ -54,7 +54,7 @@
     <string name="aspect_zoom">Zoomer</string>
     <string name="player_error">Flux indisponible. Nouvelle tentative…</string>
     <string name="player_error_final">Impossible de lire ce flux.</string>
-    <string name="player_hint">▲▼ changer de chaîne · ◀ liste des chaînes · ▶ options</string>
+    <string name="player_hint">OK commandes · ▲▼ changer de chaîne · ◀ liste des chaînes · ▶ options</string>
     <string name="epg_now">EN COURS</string>
     <string name="epg_next">ENSUITE</string>
     <string name="epg_none">Pas d\'information sur le programme</string>
@@ -80,4 +80,15 @@
     <string name="epg_loading">Mise à jour du guide TV…</string>
     <string name="settings_media_counts">%1$d chaînes · %2$d films · %3$d séries · mise à jour %4$s</string>
     <string name="group_all_media">Tout</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_play">Lecture</string>
+    <string name="player_channels">Chaînes</string>
+    <string name="player_options">Audio et sous-titres</string>
+    <string name="player_favorite">Ajouter aux favoris</string>
+    <string name="player_unfavorite">Retirer des favoris</string>
+    <string name="player_seek_back">− 10 s</string>
+    <string name="player_seek_forward">+ 30 s</string>
+    <string name="player_next_episode">Épisode suivant</string>
+    <string name="refresh">Actualiser</string>
+    <string name="refresh_failed">Échec de la mise à jour</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.tvsausage.app.player.PlaybackStatus
 import com.tvsausage.app.ui.components.NowNext
+import com.tvsausage.app.ui.components.requestFocusSoon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,7 +55,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
-import androidx.tv.material3.ListItem
+import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -89,7 +90,7 @@ private fun WelcomeScreen(vm: LiveViewModel, onAddPlaylist: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var demoLoading by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (vm.consumeFocusRestore()) focus.requestFocusSoon() }
 
     Column(
         Modifier.fillMaxSize(),
@@ -165,7 +166,7 @@ private fun ChannelBrowser(
         LazyColumn(
             modifier = Modifier.width(200.dp).fillMaxHeight().focusRestorer(),
             contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(groups, key = { _, g -> g.key }) { _, group ->
                 val name = when (group.key) {
@@ -173,13 +174,13 @@ private fun ChannelBrowser(
                     GroupKey.FAVORITES -> stringResource(R.string.group_favorites)
                     else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
                 }
-                ListItem(
+                DenseListItem(
                     selected = group.key == selectedGroup,
                     onClick = { vm.selectGroup(group.key) },
                     modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
                     scale = ListItemDefaults.scale(focusedScale = 1f),
                     leadingContent = if (group.key == GroupKey.FAVORITES) {
-                        { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand) }
+                        { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(18.dp)) }
                     } else null,
                     headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
@@ -205,6 +206,7 @@ private fun ChannelBrowser(
                     channels = list,
                     groupKey = selectedGroup,
                     restoreChannelId = vm.lastPlayedChannelId,
+                    shouldRestoreFocus = vm::consumeFocusRestore,
                     nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
                     onFocused = vm::onChannelFocused,
                     onToggleFavorite = vm::toggleFavorite,
@@ -297,21 +299,24 @@ private fun ChannelList(
     channels: List<ChannelItem>,
     groupKey: String,
     restoreChannelId: Long,
+    shouldRestoreFocus: () -> Boolean,
     nowTitle: (ChannelItem) -> String?,
     onFocused: (ChannelItem) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onPlay: (ChannelItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val restoreIndex = remember(groupKey) { channels.indexOfFirst { it.id == restoreChannelId } }
+    val restoreIndex = remember(groupKey) {
+        channels.indexOfFirst { it.id == restoreChannelId }.coerceAtLeast(0)
+    }
     val restoreFocus = remember { FocusRequester() }
 
-    // Au retour du lecteur : on replace la liste et le focus sur la chaîne regardée.
+    // Le focus n'est repris qu'au retour du lecteur (ou au premier lancement), jamais
+    // quand on navigue dans les onglets : sinon la sélection redescendrait toute seule.
     LaunchedEffect(groupKey) {
-        if (restoreIndex >= 0) {
+        if (shouldRestoreFocus()) {
             listState.scrollToItem((restoreIndex - 3).coerceAtLeast(0))
-            delay(16)
-            runCatching { restoreFocus.requestFocus() }
+            restoreFocus.requestFocusSoon()
         } else {
             listState.scrollToItem(0)
         }
@@ -321,11 +326,11 @@ private fun ChannelList(
         state = listState,
         modifier = Modifier.fillMaxSize().focusRestorer(),
         contentPadding = PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { index, channel ->
             val now = nowTitle(channel)
-            ListItem(
+            DenseListItem(
                 selected = false,
                 onClick = { onPlay(channel) },
                 onLongClick = { onToggleFavorite(channel) },
@@ -336,11 +341,11 @@ private fun ChannelList(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             (channel.number ?: (index + 1)).toString(),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.widthIn(min = 36.dp),
+                            modifier = Modifier.widthIn(min = 32.dp),
                         )
-                        ChannelLogo(channel.logo, channel.name, size = 40.dp)
+                        ChannelLogo(channel.logo, channel.name, size = 30.dp)
                     }
                 },
                 headlineContent = {
@@ -350,7 +355,7 @@ private fun ChannelList(
                     { Text(now, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 } else null,
                 trailingContent = if (channel.favorite) {
-                    { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp)) }
+                    { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(16.dp)) }
                 } else null,
             )
         }

@@ -31,7 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.ListItem
+import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -40,6 +40,7 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
+import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
 import kotlinx.coroutines.delay
 
@@ -66,7 +67,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
         LazyColumn(
             modifier = Modifier.width(220.dp).fillMaxHeight().focusRestorer(),
             contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(groups, key = { it.key }) { group ->
                 val name = when (group.key) {
@@ -75,7 +76,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
                     GroupKey.CONTINUE -> stringResource(R.string.group_continue)
                     else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
                 }
-                ListItem(
+                DenseListItem(
                     selected = group.key == selected,
                     onClick = { vm.selectGroup(group.key) },
                     modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
@@ -104,8 +105,9 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
                     items = list,
                     groupKey = selected,
                     restoreId = vm.lastOpenedId,
+                    shouldRestoreFocus = vm::consumeFocusRestore,
                     onFocused = vm::onFocused,
-                    onOpen = { id -> vm.lastOpenedId = id; onOpen(id) },
+                    onOpen = { id -> vm.onOpen(id); onOpen(id) },
                 )
             }
         }
@@ -151,6 +153,7 @@ private fun PosterGrid(
     items: List<PosterItem>,
     groupKey: String,
     restoreId: Long,
+    shouldRestoreFocus: () -> Boolean,
     onFocused: (Long) -> Unit,
     onOpen: (Long) -> Unit,
 ) {
@@ -159,10 +162,9 @@ private fun PosterGrid(
     val restoreFocus = remember { FocusRequester() }
 
     LaunchedEffect(groupKey) {
-        if (restoreIndex >= 0) {
+        if (restoreIndex >= 0 && shouldRestoreFocus()) {
             gridState.scrollToItem(restoreIndex)
-            delay(16)
-            runCatching { restoreFocus.requestFocus() }
+            restoreFocus.requestFocusSoon()
         } else {
             gridState.scrollToItem(0)
         }

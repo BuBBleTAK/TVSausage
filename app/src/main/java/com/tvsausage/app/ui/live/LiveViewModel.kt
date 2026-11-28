@@ -28,6 +28,7 @@ data class GroupRow(val key: String, val name: String?, val count: Int)
 class LiveViewModel(container: AppContainer) : ViewModel() {
 
     private val repo = container.playlists
+    private val appScope = container.scope
     private val epg = container.epg
     val controller: LiveController = container.liveController
 
@@ -56,6 +57,18 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
 
     /** Vrai pendant le passage en plein écran : l'aperçu ne doit pas couper le flux. */
     var handingOffToFullscreen = false
+
+    /**
+     * La liste reprend le focus seulement au premier lancement et au retour du
+     * plein écran, jamais quand on change d'onglet.
+     */
+    private var focusRestorePending = true
+
+    fun consumeFocusRestore(): Boolean {
+        val pending = focusRestorePending
+        focusRestorePending = false
+        return pending
+    }
 
     private var previewJob: Job? = null
 
@@ -135,7 +148,9 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
 
     /** Retour du plein écran : la liste se recale sur la chaîne regardée (on a pu zapper). */
     fun onReturnFromFullscreen() {
+        if (!handingOffToFullscreen) return
         handingOffToFullscreen = false
+        focusRestorePending = true
         controller.channel.value?.let {
             lastPlayedChannelId = it.id
             _focused.value = it
@@ -156,6 +171,22 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     fun toggleFavorite(channel: ChannelItem) {
         val id = playlistId.value
         viewModelScope.launch { repo.toggleFavorite(id, channel) }
+    }
+
+    private val _refreshFailed = MutableStateFlow(false)
+    val refreshFailed: StateFlow<Boolean> = _refreshFailed
+
+    /**
+     * Bouton « Actualiser » de la barre du haut : playlist, films, séries puis guide TV.
+     * Lancé dans la portée de l'app pour continuer même si on change d'écran.
+     */
+    fun refreshActive() {
+        val id = playlistId.value
+        if (id == PlaylistRepository.NO_PLAYLIST) return
+        _refreshFailed.value = false
+        appScope.launch {
+            runCatching { repo.refresh(id) }.onFailure { _refreshFailed.value = true }
+        }
     }
 
     fun addDemoPlaylist(onError: (Throwable) -> Unit) {

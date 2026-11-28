@@ -5,7 +5,16 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import com.tvsausage.app.data.db.MediaKind
+import com.tvsausage.app.ui.player.PlayerScreen
+import com.tvsausage.app.ui.vod.VodPlayerScreen
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.requestFocus
@@ -140,5 +149,52 @@ class ScreenshotTest {
         compose.setContent { TvSausageTheme { SeriesDetailsScreen(id = id, onPlayEpisode = { _, _ -> }) } }
         settle(3000)
         capture("5-fiche-serie")
+    }
+
+    /** Régression : passer d'un onglet à l'autre ne doit pas renvoyer le focus vers la liste. */
+    @Test
+    fun switchingTabsKeepsFocusOnTabs() {
+        home(0)
+        settle()
+        focusable("TF1") // lance l'aperçu, comme quand on parcourt les chaînes
+        settle(1500)
+        focusable("Movies")
+        settle(1500)
+        compose.onNode(hasText("Movies") and isFocused()).assertExists()
+        focusable("Series")
+        settle(1500)
+        compose.onNode(hasText("Series") and isFocused()).assertExists()
+        focusable("Live TV")
+        settle(1500)
+        compose.onNode(hasText("Live TV") and isFocused()).assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveTvPlayerControls() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        compose.setContent {
+            TvSausageTheme { PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = {}) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(1000)
+        compose.onNode(hasText("Pause") or hasText("Play")).assertExists()
+        capture("6-lecteur-tv-commandes")
+    }
+
+    @Test
+    fun moviePlayerControls() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        compose.setContent {
+            TvSausageTheme { VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0) }
+        }
+        settle(1500)
+        compose.onNode(hasText("+ 30 s")).assertExists()
+        capture("7-lecteur-film")
     }
 }
