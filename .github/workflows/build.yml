@@ -23,6 +23,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric télécharge un gros fichier Android depuis Maven Central au premier test ;
+      # on le garde en cache pour ne pas dépendre de Maven (qui renvoie parfois des 429).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.14.1-sdk34
+
       - name: APK release
         run: ./gradlew assembleRelease
 
@@ -39,7 +46,8 @@ jobs:
           path: dist/*.apk
 
       - name: Tests (unitaires, intégration, captures d'écran) et lint
-        run: ./gradlew testDebugUnitTest lintDebug
+        # Une seconde tentative si Maven Central a refusé un téléchargement (429).
+        run: ./gradlew testDebugUnitTest lintDebug || (sleep 30 && ./gradlew testDebugUnitTest lintDebug)
 
       - name: Captures d'écran et rapports de tests
         if: always()
