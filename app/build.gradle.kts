@@ -58,7 +58,17 @@ android {
 }
 
 android.testOptions.unitTests.isIncludeAndroidResources = true
-android.sourceSets.getByName("test").assets.srcDir("$projectDir/schemas")
+// Schémas Room exportés : lus par le test de migration (Robolectric lit les assets de l'app de debug).
+android.sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
+}
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")

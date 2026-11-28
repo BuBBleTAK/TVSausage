@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
@@ -93,7 +95,7 @@ class ScreenshotTest {
     fun movies() {
         home(1)
         settle()
-        compose.onNodeWithText("Inception (2010)", useUnmergedTree = true).requestFocus()
+        compose.onAllNodesWithText("Inception (2010)", useUnmergedTree = true).onFirst().requestFocus()
         settle(2500)
         capture("2-films")
     }
@@ -102,7 +104,7 @@ class ScreenshotTest {
     fun series() {
         home(2)
         settle()
-        compose.onNodeWithText("Lupin", useUnmergedTree = true).requestFocus()
+        compose.onAllNodesWithText("Lupin", useUnmergedTree = true).onFirst().requestFocus()
         settle(2000)
         capture("3-series")
     }
