@@ -52,6 +52,7 @@ import kotlinx.coroutines.runBlocking
  * Lecture d'un film ou d'une série. Pour une série, toute la saison suivante
  * est mise en file : l'épisode suivant démarre automatiquement.
  */
+@OptIn(UnstableApi::class)
 class VodPlayerViewModel(
     app: Application,
     kind: String,
