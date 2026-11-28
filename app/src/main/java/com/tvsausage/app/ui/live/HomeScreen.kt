@@ -27,19 +27,32 @@ import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
+import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.settings.SettingsScreen
+import com.tvsausage.app.ui.vod.MediaBrowserScreen
+import com.tvsausage.app.ui.vod.MediaViewModel
 import com.tvsausage.app.ui.theme.Brand
 
 @Composable
 fun HomeScreen(
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
+    onOpenMovie: (id: Long) -> Unit,
+    onOpenSeries: (id: Long) -> Unit,
+    initialTab: Int = 0,
 ) {
     val container = LocalContext.current.appContainer
-    val liveVm: LiveViewModel = viewModel { LiveViewModel(container.playlists) }
+    val liveVm: LiveViewModel = viewModel { LiveViewModel(container) }
+    val moviesVm: MediaViewModel = viewModel(key = "vod") { MediaViewModel(container, MediaKind.VOD) }
+    val seriesVm: MediaViewModel = viewModel(key = "series") { MediaViewModel(container, MediaKind.SERIES) }
     val refreshing by liveVm.refreshing.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf(stringResource(R.string.tab_live), stringResource(R.string.tab_settings))
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    val tabs = listOf(
+        stringResource(R.string.tab_live),
+        stringResource(R.string.tab_movies),
+        stringResource(R.string.tab_series),
+        stringResource(R.string.tab_settings),
+    )
 
     Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -72,6 +85,8 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().padding(top = 16.dp)) {
             when (tab) {
                 0 -> LiveScreen(vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist)
+                1 -> MediaBrowserScreen(vm = moviesVm, onOpen = onOpenMovie)
+                2 -> MediaBrowserScreen(vm = seriesVm, onOpen = onOpenSeries)
                 else -> SettingsScreen(onAddPlaylist = onAddPlaylist)
             }
         }

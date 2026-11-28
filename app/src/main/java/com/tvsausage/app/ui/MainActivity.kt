@@ -16,7 +16,11 @@ import androidx.navigation.navArgument
 import com.tvsausage.app.ui.live.HomeScreen
 import com.tvsausage.app.ui.player.PlayerScreen
 import com.tvsausage.app.ui.playlist.AddPlaylistScreen
+import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.theme.Background
+import com.tvsausage.app.ui.vod.MovieDetailsScreen
+import com.tvsausage.app.ui.vod.SeriesDetailsScreen
+import com.tvsausage.app.ui.vod.VodPlayerScreen
 import com.tvsausage.app.ui.theme.TvSausageTheme
 
 class MainActivity : AppCompatActivity() {
@@ -32,6 +36,14 @@ object Routes {
     const val HOME = "home"
     const val ADD_PLAYLIST = "add_playlist"
     const val PLAYER = "player/{playlistId}/{channelId}?group={group}"
+    const val MOVIE = "movie/{id}"
+    const val SERIES = "series/{id}"
+    const val VOD_PLAYER = "vod/{kind}/{id}?episode={episode}&start={start}"
+
+    fun movie(id: Long) = "movie/$id"
+    fun series(id: Long) = "series/$id"
+    fun vodPlayer(kind: String, id: Long, episode: Long = -1, startMs: Long = 0) =
+        "vod/$kind/$id?episode=$episode&start=$startMs"
 
     fun player(playlistId: Long, channelId: Long, group: String) =
         "player/$playlistId/$channelId?group=${Uri.encode(group)}"
@@ -51,6 +63,38 @@ private fun AppNavigation() {
             HomeScreen(
                 onPlay = { playlistId, channelId, group -> nav.navigate(Routes.player(playlistId, channelId, group)) },
                 onAddPlaylist = { nav.navigate(Routes.ADD_PLAYLIST) },
+                onOpenMovie = { nav.navigate(Routes.movie(it)) },
+                onOpenSeries = { nav.navigate(Routes.series(it)) },
+            )
+        }
+        composable(Routes.MOVIE, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments!!.getLong("id")
+            MovieDetailsScreen(id = id, onPlay = { start -> nav.navigate(Routes.vodPlayer(MediaKind.VOD, id, startMs = start)) })
+        }
+        composable(Routes.SERIES, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments!!.getLong("id")
+            SeriesDetailsScreen(
+                id = id,
+                onPlayEpisode = { episode, start ->
+                    nav.navigate(Routes.vodPlayer(MediaKind.SERIES, id, episode, start))
+                },
+            )
+        }
+        composable(
+            Routes.VOD_PLAYER,
+            arguments = listOf(
+                navArgument("kind") { type = NavType.StringType },
+                navArgument("id") { type = NavType.LongType },
+                navArgument("episode") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("start") { type = NavType.LongType; defaultValue = 0L },
+            ),
+        ) { entry ->
+            val args = entry.arguments!!
+            VodPlayerScreen(
+                kind = args.getString("kind").orEmpty(),
+                id = args.getLong("id"),
+                episodeId = args.getLong("episode"),
+                startMs = args.getLong("start"),
             )
         }
         composable(Routes.ADD_PLAYLIST) {

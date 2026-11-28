@@ -23,8 +23,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Tests, lint et APK release
-        run: ./gradlew testDebugUnitTest lintDebug assembleRelease
+      - name: APK release
+        run: ./gradlew assembleRelease
 
       - name: Renommer l'APK
         run: |
@@ -37,6 +37,19 @@ jobs:
         with:
           name: TVSausage-apk
           path: dist/*.apk
+
+      - name: Tests (unitaires, intégration, captures d'écran) et lint
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Captures d'écran et rapports de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-and-reports
+          path: |
+            app/build/screenshots/
+            app/build/reports/tests/
+          if-no-files-found: ignore
 
       - name: Publier la release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')

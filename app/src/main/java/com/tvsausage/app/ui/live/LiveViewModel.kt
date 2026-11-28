@@ -2,12 +2,17 @@ package com.tvsausage.app.ui.live
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tvsausage.app.AppContainer
 import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.ChannelItem
 import com.tvsausage.app.data.db.GroupEntity
 import com.tvsausage.app.data.db.PlaylistEntity
+import com.tvsausage.app.data.db.ProgrammeEntity
+import com.tvsausage.app.player.LiveController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +25,11 @@ import kotlinx.coroutines.launch
 
 data class GroupRow(val key: String, val name: String?, val count: Int)
 
-class LiveViewModel(private val repo: PlaylistRepository) : ViewModel() {
+class LiveViewModel(container: AppContainer) : ViewModel() {
+
+    private val repo = container.playlists
+    private val epg = container.epg
+    val controller: LiveController = container.liveController
 
     val playlistId: StateFlow<Long> = repo.activePlaylistId
 
@@ -31,11 +40,24 @@ class LiveViewModel(private val repo: PlaylistRepository) : ViewModel() {
         combine(repo.refreshing, repo.activePlaylistId) { set, id -> id in set }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val epgLoading: StateFlow<Boolean> =
+        combine(epg.loading, repo.activePlaylistId) { set, id -> id in set }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _selectedGroup = MutableStateFlow(repo.lastGroup)
     val selectedGroup: StateFlow<String> = _selectedGroup
 
+    /** Chaîne qui a le focus dans la liste : son aperçu et son programme s'affichent à droite. */
+    private val _focused = MutableStateFlow<ChannelItem?>(null)
+    val focused: StateFlow<ChannelItem?> = _focused
+
     /** Id de la dernière chaîne lancée, pour redonner le focus au retour du lecteur. */
     var lastPlayedChannelId: Long = -1L
+
+    /** Vrai pendant le passage en plein écran : l'aperçu ne doit pas couper le flux. */
+    var handingOffToFullscreen = false
+
+    private var previewJob: Job? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val groups: StateFlow<List<GroupRow>> = repo.activePlaylistId.flatMapLatest { id ->
@@ -58,6 +80,21 @@ class LiveViewModel(private val repo: PlaylistRepository) : ViewModel() {
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Titre du programme en cours pour chaque chaîne (clé EPG → programme). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val nowPlaying: StateFlow<Map<String, ProgrammeEntity>> = repo.activePlaylistId.flatMapLatest { id ->
+        if (id == PlaylistRepository.NO_PLAYLIST) flowOf(emptyMap()) else epg.nowPlaying(id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val focusedProgrammes: StateFlow<List<ProgrammeEntity>> =
+        combine(repo.activePlaylistId, _focused) { id, c -> id to c }
+            .flatMapLatest { (id, channel) ->
+                val key = channel?.let(epg::channelKey)
+                if (key == null) flowOf(emptyList()) else epg.upcoming(id, key, limit = 3)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     init {
         // Changement de playlist active : on revient sur « Toutes les chaînes ».
         viewModelScope.launch {
@@ -66,15 +103,54 @@ class LiveViewModel(private val repo: PlaylistRepository) : ViewModel() {
                 if (id != previous) {
                     previous = id
                     _selectedGroup.value = GroupKey.ALL
+                    _focused.value = null
+                    controller.stop()
                 }
             }
         }
     }
 
+    fun channelKey(channel: ChannelItem): String? = epg.channelKey(channel)
+
     fun selectGroup(key: String) {
         if (_selectedGroup.value == key) return
         _selectedGroup.value = key
         repo.lastGroup = key
+    }
+
+    /**
+     * Focus sur une chaîne : l'info s'affiche tout de suite, l'aperçu vidéo démarre
+     * après un court délai pour ne pas lancer un flux à chaque ligne survolée.
+     */
+    fun onChannelFocused(channel: ChannelItem) {
+        if (_focused.value?.id == channel.id) return
+        _focused.value = channel
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            delay(PREVIEW_DELAY_MS)
+            controller.play(channel)
+            epg.ensureShortEpg(playlistId.value, channel)
+        }
+    }
+
+    /** Retour du plein écran : la liste se recale sur la chaîne regardée (on a pu zapper). */
+    fun onReturnFromFullscreen() {
+        handingOffToFullscreen = false
+        controller.channel.value?.let {
+            lastPlayedChannelId = it.id
+            _focused.value = it
+        }
+    }
+
+    fun onPlay(channel: ChannelItem) {
+        previewJob?.cancel()
+        lastPlayedChannelId = channel.id
+        handingOffToFullscreen = true
+    }
+
+    fun stopPreview() {
+        previewJob?.cancel()
+        if (!handingOffToFullscreen) controller.stop()
     }
 
     fun toggleFavorite(channel: ChannelItem) {
@@ -87,5 +163,9 @@ class LiveViewModel(private val repo: PlaylistRepository) : ViewModel() {
             runCatching { repo.addM3u(PlaylistRepository.DEMO_NAME, PlaylistRepository.DEMO_URL, null) }
                 .onFailure(onError)
         }
+    }
+
+    companion object {
+        private const val PREVIEW_DELAY_MS = 600L
     }
 }

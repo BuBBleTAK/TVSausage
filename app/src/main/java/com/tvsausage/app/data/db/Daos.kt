@@ -22,10 +22,13 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlists WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("UPDATE playlists SET epgLastRefresh = :time WHERE id = :id")
+    suspend fun markEpgRefreshed(id: Long, time: Long)
 }
 
 private const val CHANNEL_ITEM_COLUMNS = """
-    c.id, c.name, c.logo, c.streamUrl, c.number, c.sortIndex, c.groupTitle, c.userAgent, c.referrer,
+    c.id, c.name, c.logo, c.streamUrl, c.number, c.sortIndex, c.groupTitle, c.tvgId, c.userAgent, c.referrer,
     (f.streamUrl IS NOT NULL) AS favorite
 """
 
@@ -85,4 +88,7 @@ interface RefreshDao {
 
     @Query("UPDATE playlists SET lastRefresh = :time, channelCount = :count, epgUrl = COALESCE(epgUrl, :epgUrl) WHERE id = :id")
     fun markRefreshed(id: Long, time: Long, count: Int, epgUrl: String?)
+
+    @Query("UPDATE playlists SET vodCount = :vod, seriesCount = :series WHERE id = :id")
+    fun markMediaCounts(id: Long, vod: Int, series: Int)
 }

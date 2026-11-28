@@ -103,8 +103,10 @@ private fun PlaylistCard(
         refreshing -> stringResource(R.string.refreshing)
         playlist.lastRefresh == 0L -> stringResource(R.string.settings_never_updated)
         else -> stringResource(
-            R.string.settings_last_update,
+            R.string.settings_media_counts,
             playlist.channelCount,
+            playlist.vodCount,
+            playlist.seriesCount,
             DateUtils.getRelativeTimeSpanString(playlist.lastRefresh).toString().lowercase(),
         )
     }

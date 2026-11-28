@@ -1,29 +1,25 @@
 package com.tvsausage.app.ui.player
 
 import android.app.Application
-import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.Tracks
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.ParserException
-import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import com.tvsausage.app.appContainer
 import com.tvsausage.app.data.db.ChannelItem
+import com.tvsausage.app.data.db.ProgrammeEntity
+import com.tvsausage.app.player.LiveController
+import com.tvsausage.app.player.PlaybackStatus
 import com.tvsausage.app.player.TrackOption
-import com.tvsausage.app.player.TvPlayer
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class PlaybackStatus { LOADING, PLAYING, RETRYING, FAILED }
 
 class PlayerViewModel(
     app: Application,
@@ -32,142 +28,69 @@ class PlayerViewModel(
     initialChannelId: Long,
 ) : ViewModel() {
 
-    private val repo = app.appContainer.playlists
-    val player = TvPlayer(app, app.appContainer.http)
+    private val container = app.appContainer
+    private val repo = container.playlists
+    private val epg = container.epg
+    val controller: LiveController = container.liveController
 
     private val _channels = MutableStateFlow<List<ChannelItem>>(emptyList())
     val channels: StateFlow<List<ChannelItem>> = _channels.asStateFlow()
 
-    private val _index = MutableStateFlow(-1)
-    val index: StateFlow<Int> = _index.asStateFlow()
+    /** Position de la chaîne en cours dans la liste du groupe. */
+    val index: StateFlow<Int> = combine(_channels, controller.channel) { list, current ->
+        if (current == null) -1 else list.indexOfFirst { it.id == current.id }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, -1)
 
-    private val _status = MutableStateFlow(PlaybackStatus.LOADING)
-    val status: StateFlow<PlaybackStatus> = _status.asStateFlow()
+    val status: StateFlow<PlaybackStatus> = controller.status
+    val tracksVersion: StateFlow<Int> = controller.tracksVersion
 
-    /** Incrémenté à chaque changement de pistes : l'écran d'options relit alors la liste. */
-    private val _tracksVersion = MutableStateFlow(0)
-    val tracksVersion: StateFlow<Int> = _tracksVersion.asStateFlow()
-
-    private var playJob: Job? = null
-    private var retryCount = 0
-    private var forceHls = false
-
-    private val listener = object : Player.Listener {
-        override fun onPlaybackStateChanged(state: Int) {
-            when (state) {
-                Player.STATE_READY -> { _status.value = PlaybackStatus.PLAYING; retryCount = 0 }
-                Player.STATE_BUFFERING -> if (_status.value != PlaybackStatus.RETRYING) _status.value = PlaybackStatus.LOADING
-                // Un flux « en direct » qui se termine est presque toujours une coupure : on relance.
-                Player.STATE_ENDED -> scheduleRetry()
-                else -> Unit
-            }
-        }
-
-        override fun onTracksChanged(tracks: Tracks) {
-            _tracksVersion.value++
-        }
-
-        override fun onPlayerError(error: PlaybackException) = handleError(error)
-    }
+    /** Programme en cours et suivant de la chaîne affichée. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val programmes: StateFlow<List<ProgrammeEntity>> = controller.channel.flatMapLatest { channel ->
+        val key = channel?.let(epg::channelKey)
+        if (key == null) flowOf(emptyList()) else epg.upcoming(playlistId, key, limit = 2)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
-        player.exoPlayer.addListener(listener)
         viewModelScope.launch {
             val list = repo.channels(playlistId, group).first()
             _channels.value = list
-            val start = list.indexOfFirst { it.id == initialChannelId }.coerceAtLeast(0)
-            if (list.isNotEmpty()) playIndex(start, immediate = true)
+            val start = list.firstOrNull { it.id == initialChannelId } ?: list.firstOrNull()
+            if (start != null) controller.play(start)
+        }
+        viewModelScope.launch {
+            controller.channel.collect { c -> if (c != null) launch { epg.ensureShortEpg(playlistId, c) } }
         }
     }
-
-    val currentChannel: ChannelItem? get() = _channels.value.getOrNull(_index.value)
 
     /** Zapping : l'affichage change tout de suite, la lecture démarre quand l'utilisateur s'arrête. */
     fun zap(delta: Int) {
         val list = _channels.value
         if (list.isEmpty()) return
-        val next = Math.floorMod(_index.value + delta, list.size)
-        playIndex(next, immediate = false)
+        val next = Math.floorMod(index.value + delta, list.size)
+        controller.play(list[next], delayMs = ZAP_DEBOUNCE_MS)
     }
 
     fun playChannel(channelId: Long) {
-        val i = _channels.value.indexOfFirst { it.id == channelId }
-        if (i >= 0 && i != _index.value) playIndex(i, immediate = true)
+        _channels.value.firstOrNull { it.id == channelId }?.let { controller.play(it) }
     }
 
-    private fun playIndex(i: Int, immediate: Boolean) {
-        _index.value = i
-        _status.value = PlaybackStatus.LOADING
-        retryCount = 0
-        forceHls = false
-        playJob?.cancel()
-        playJob = viewModelScope.launch {
-            if (!immediate) {
-                player.stop()
-                delay(ZAP_DEBOUNCE_MS)
-            }
-            startCurrent()
-        }
-    }
+    fun tracks(type: Int): List<TrackOption> = controller.tracks(type)
 
-    private fun startCurrent() {
-        val channel = currentChannel ?: return
-        player.play(channel.streamUrl, channel.userAgent, channel.referrer, forceHls)
-    }
+    fun selectTrack(type: Int, option: TrackOption?) = controller.selectTrack(type, option)
 
-    @OptIn(UnstableApi::class)
-    private fun handleError(error: PlaybackException) {
-        when {
-            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> player.retry()
-            // URL sans extension qui renvoie en fait du HLS : on réessaie en forçant HLS.
-            !forceHls && (error.cause is UnrecognizedInputFormatException ||
-                error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                (error.cause is ParserException && error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) -> {
-                forceHls = true
-                startCurrent()
-            }
-            else -> scheduleRetry()
-        }
-    }
-
-    private fun scheduleRetry() {
-        if (retryCount >= MAX_RETRIES) {
-            _status.value = PlaybackStatus.FAILED
-            return
-        }
-        retryCount++
-        _status.value = PlaybackStatus.RETRYING
-        playJob?.cancel()
-        playJob = viewModelScope.launch {
-            delay(RETRY_DELAY_MS * retryCount)
-            startCurrent()
-        }
-    }
-
-    fun tracks(type: Int): List<TrackOption> = player.tracks(type)
-
-    fun selectTrack(type: Int, option: TrackOption?) = player.selectTrack(type, option)
-
-    fun isTextDisabled(): Boolean =
-        player.exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+    fun isTextDisabled(): Boolean = controller.isTextDisabled()
 
     fun toggleFavorite(channel: ChannelItem) {
         viewModelScope.launch {
             repo.toggleFavorite(playlistId, channel)
-            _channels.value = _channels.value.map {
-                if (it.id == channel.id) it.copy(favorite = !it.favorite) else it
-            }
+            val updated = channel.copy(favorite = !channel.favorite)
+            _channels.value = _channels.value.map { if (it.id == channel.id) updated else it }
+            controller.updateChannel(updated)
         }
-    }
-
-    override fun onCleared() {
-        player.exoPlayer.removeListener(listener)
-        player.release()
     }
 
     companion object {
         private const val ZAP_DEBOUNCE_MS = 350L
-        private const val RETRY_DELAY_MS = 1_500L
-        private const val MAX_RETRIES = 4
     }
 }

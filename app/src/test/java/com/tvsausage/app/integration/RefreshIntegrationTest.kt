@@ -1,0 +1,143 @@
+package com.tvsausage.app.integration
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tvsausage.app.data.GroupKey
+import com.tvsausage.app.data.MediaRepository
+import com.tvsausage.app.data.PlaylistRepository
+import com.tvsausage.app.data.db.AppDatabase
+import com.tvsausage.app.data.epg.EpgRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class RefreshIntegrationTest {
+    private lateinit var server: FakeServer
+    private lateinit var db: AppDatabase
+    private lateinit var playlists: PlaylistRepository
+    private lateinit var media: MediaRepository
+    private lateinit var epg: EpgRepository
+
+    @Before
+    fun setUp() {
+        server = FakeServer().start()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        val http = OkHttpClient()
+        epg = EpgRepository(db, http, context.cacheDir)
+        playlists = PlaylistRepository(
+            db, http, context.getSharedPreferences("test", Context.MODE_PRIVATE), epg,
+            CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+        media = MediaRepository(db, http)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        server.shutdown()
+    }
+
+    @Test
+    fun xtreamImportsLiveMoviesSeriesAndDetails() = runBlocking {
+        val id = playlists.addXtream("Test", server.base, "user", "pass")
+        val p = playlists.get(id)!!
+        assertEquals(4, p.channelCount)
+        assertEquals(6, p.vodCount)
+        assertEquals(2, p.seriesCount)
+
+        // Groupes dans l'ordre du fournisseur.
+        assertEquals(listOf("France", "Sport"), playlists.groups(id).first().map { it.name })
+        assertEquals(listOf("Science-fiction", "Comédie"), media.vodGroups(id).first().map { it.name })
+        val channels = playlists.channels(id, GroupKey.ALL).first()
+        assertEquals("${server.base}/live/user/pass/101.ts", channels.first().streamUrl)
+
+        // Ajouts récents : du plus récent au plus ancien.
+        assertEquals("Dune", media.vodItems(id, GroupKey.RECENT).first().first().name)
+
+        // Fiche film chargée à la demande.
+        val inception = media.vodItems(id, "Science-fiction").first().first { it.name.startsWith("Inception") }
+        media.loadMovieInfo(inception.id)
+        val movie = media.movie(inception.id).first()!!
+        assertTrue(movie.infoLoaded)
+        assertEquals("Christopher Nolan", movie.director)
+        assertEquals(8880, movie.durationSecs)
+        assertEquals(2010, movie.year)
+        assertTrue(movie.streamUrl.endsWith("/movie/user/pass/501.mkv"))
+
+        // Série : saisons et épisodes.
+        val lupin = media.seriesItems(id, GroupKey.ALL).first().first { it.name == "Lupin" }
+        media.loadSeriesInfo(lupin.id)
+        val episodes = media.episodeList(lupin.id)
+        assertEquals(listOf(1 to 1, 1 to 2, 2 to 1), episodes.map { it.season to it.episode })
+        assertTrue(episodes.first().streamUrl.endsWith("/series/user/pass/9001.mp4"))
+        assertEquals("Louis Leterrier", media.series(lupin.id).first()!!.director)
+
+        // Reprise de lecture.
+        media.saveProgress(episodes[1].streamUrl, 600_000, 2_700_000)
+        assertEquals(600_000L, media.progress(episodes[1].streamUrl)!!.positionMs)
+        assertEquals(listOf("Lupin"), media.seriesItems(id, GroupKey.CONTINUE).first().map { it.name })
+
+        // EPG XMLTV : programme en cours par chaîne.
+        epg.refresh(id)
+        val now = epg.nowPlaying(id).first()
+        assertEquals("Le 20h", now["tf1.fr"]?.title)
+        assertEquals("Top Chef", now["m6.fr"]?.title)
+        assertEquals(3, now.size)
+        val tf1 = channels.first { it.name == "TF1" }
+        val upcoming = epg.upcoming(id, epg.channelKey(tf1)!!).first()
+        assertEquals(listOf("Le 20h", "Le Grand Bleu"), upcoming.map { it.title })
+    }
+
+    @Test
+    fun m3uSplitsLiveMoviesAndSeries() = runBlocking {
+        val id = playlists.addM3u("M3U", "${server.base}/list.m3u", null)
+        val p = playlists.get(id)!!
+        assertEquals(2, p.channelCount)
+        assertEquals(1, p.vodCount)
+        assertEquals(2, p.seriesCount)
+        assertEquals("${server.base}/epg.xml", p.epgUrl)
+
+        val series = media.seriesItems(id, GroupKey.ALL).first()
+        val lupin = series.first { it.name == "Lupin" }
+        assertEquals(2, media.episodeList(lupin.id).size)
+        assertNotNull(series.firstOrNull { it.name == "Dark" })
+
+        epg.refresh(id)
+        assertEquals("Le 20h", epg.nowPlaying(id).first()["tf1.fr"]?.title)
+    }
+
+    @Test
+    fun migratesVersion1Database() {
+        val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
+        helper.createDatabase("migration-test", 1).apply {
+            execSQL("INSERT INTO playlists (id, name, type, url, lastRefresh, channelCount) VALUES (1, 'Old', 'M3U', 'http://x', 5, 2)")
+            execSQL("INSERT INTO channels (playlistId, sortIndex, name, groupTitle, streamUrl) VALUES (1, 0, 'TF1', 'TNT', 'http://x/1')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("migration-test", 2, true)
+        db.query("SELECT name, epgLastRefresh, vodCount FROM playlists").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Old", c.getString(0))
+            assertEquals(0L, c.getLong(1))
+        }
+        db.query("SELECT COUNT(*) FROM channels").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
+}

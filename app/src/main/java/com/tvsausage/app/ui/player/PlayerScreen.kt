@@ -69,7 +69,10 @@ import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.data.db.ChannelItem
 import com.tvsausage.app.player.TrackOption
+import com.tvsausage.app.data.db.ProgrammeEntity
+import com.tvsausage.app.player.PlaybackStatus
 import com.tvsausage.app.ui.components.ChannelLogo
+import com.tvsausage.app.ui.components.NowNext
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
 
@@ -88,6 +91,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     val channels by vm.channels.collectAsStateWithLifecycle()
     val index by vm.index.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
+    val programmes by vm.programmes.collectAsStateWithLifecycle()
 
     var overlay by remember { mutableStateOf(Overlay.NONE) }
     var bannerToken by remember { mutableIntStateOf(0) }
@@ -109,12 +113,11 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     // Retour à l'accueil Android : on coupe le son ; au retour, on recale sur le direct.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
+        var stopped = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> vm.player.exoPlayer.pause()
-                Lifecycle.Event.ON_START -> if (!vm.player.exoPlayer.isPlaying) {
-                    vm.player.retry(); vm.player.exoPlayer.play()
-                }
+                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause() }
+                Lifecycle.Event.ON_START -> if (stopped) { stopped = false; vm.controller.resume() }
                 else -> Unit
             }
         }
@@ -161,7 +164,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                     keepScreenOn = true
                     setShutterBackgroundColor(AndroidColor.BLACK)
                     setKeepContentOnPlayerReset(false)
-                    player = vm.player.exoPlayer
+                    player = vm.controller.player.exoPlayer
                 }
             },
             update = { it.resizeMode = resizeMode },
@@ -176,6 +179,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
             InfoBanner(
                 channel = current,
                 position = index,
+                programmes = programmes,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -207,7 +211,7 @@ private fun StatusIndicator(status: PlaybackStatus, modifier: Modifier) {
         PlaybackStatus.LOADING -> stringResource(R.string.loading)
         PlaybackStatus.RETRYING -> stringResource(R.string.player_error)
         PlaybackStatus.FAILED -> stringResource(R.string.player_error_final)
-        PlaybackStatus.PLAYING -> return
+        PlaybackStatus.PLAYING, PlaybackStatus.IDLE -> return
     }
     Text(
         text,
@@ -220,7 +224,7 @@ private fun StatusIndicator(status: PlaybackStatus, modifier: Modifier) {
 }
 
 @Composable
-private fun InfoBanner(channel: ChannelItem, position: Int, modifier: Modifier) {
+private fun InfoBanner(channel: ChannelItem, position: Int, programmes: List<ProgrammeEntity>, modifier: Modifier) {
     Box(
         modifier
             .fillMaxWidth()
@@ -253,6 +257,12 @@ private fun InfoBanner(channel: ChannelItem, position: Int, modifier: Modifier) 
                 if (channel.groupTitle.isNotEmpty()) {
                     Text(channel.groupTitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFBBBBC8))
                 }
+                NowNext(
+                    programmes = programmes,
+                    descriptionLines = 2,
+                    showEmpty = false,
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.75f),
+                )
                 Text(
                     stringResource(R.string.player_hint),
                     style = MaterialTheme.typography.labelMedium,

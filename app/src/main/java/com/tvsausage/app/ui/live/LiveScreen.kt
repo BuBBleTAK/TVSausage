@@ -1,5 +1,20 @@
 package com.tvsausage.app.ui.live
 
+import android.graphics.Color as AndroidColor
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import com.tvsausage.app.player.PlaybackStatus
+import com.tvsausage.app.ui.components.NowNext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +48,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
@@ -120,11 +138,32 @@ private fun ChannelBrowser(
     val groups by vm.groups.collectAsStateWithLifecycle()
     val selectedGroup by vm.selectedGroup.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
+    val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+
+    // Retour du plein écran → on se recale (avant de composer la liste, pour le focus) ;
+    // sortie de l'écran TV → on coupe l'aperçu.
+    remember { vm.onReturnFromFullscreen(); true }
+    DisposableEffect(Unit) { onDispose { vm.stopPreview() } }
+    // Retour à l'accueil Android : on coupe l'aperçu ; au retour, il reprend sur le direct.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        // ON_START arrive aussi à l'abonnement : on ne relance que si on avait vraiment mis en pause.
+        var stopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause() }
+                Lifecycle.Event.ON_START -> if (stopped) { stopped = false; vm.controller.resume() }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     Row(Modifier.fillMaxSize()) {
         // Colonne des groupes : le simple fait de passer dessus change la liste des chaînes.
         LazyColumn(
-            modifier = Modifier.width(300.dp).fillMaxHeight().focusRestorer(),
+            modifier = Modifier.width(250.dp).fillMaxHeight().focusRestorer(),
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -153,7 +192,7 @@ private fun ChannelBrowser(
                 )
             }
         }
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             val list = channels
             when {
@@ -166,13 +205,88 @@ private fun ChannelBrowser(
                     channels = list,
                     groupKey = selectedGroup,
                     restoreChannelId = vm.lastPlayedChannelId,
+                    nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
+                    onFocused = vm::onChannelFocused,
                     onToggleFavorite = vm::toggleFavorite,
                     onPlay = { channel ->
-                        vm.lastPlayedChannelId = channel.id
+                        vm.onPlay(channel)
                         onPlay(playlistId, channel.id, selectedGroup)
                     },
                 )
             }
+        }
+        Spacer(Modifier.width(20.dp))
+        PreviewPanel(vm, Modifier.width(460.dp).fillMaxHeight())
+    }
+}
+
+/** Aperçu vidéo de la chaîne survolée, avec le programme en cours, son résumé et la suite. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun PreviewPanel(vm: LiveViewModel, modifier: Modifier) {
+    val focused by vm.focused.collectAsStateWithLifecycle()
+    val playing by vm.controller.channel.collectAsStateWithLifecycle()
+    val status by vm.controller.status.collectAsStateWithLifecycle()
+    val programmes by vm.focusedProgrammes.collectAsStateWithLifecycle()
+    val epgLoading by vm.epgLoading.collectAsStateWithLifecycle()
+
+    Column(modifier.padding(vertical = 8.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        setShutterBackgroundColor(AndroidColor.BLACK)
+                        setKeepContentOnPlayerReset(false)
+                        player = vm.controller.player.exoPlayer
+                    }
+                },
+                onRelease = { it.player = null },
+                modifier = Modifier.fillMaxSize(),
+            )
+            val label = when {
+                focused == null -> null
+                playing?.id != focused?.id || status == PlaybackStatus.LOADING -> stringResource(R.string.loading)
+                status == PlaybackStatus.RETRYING -> stringResource(R.string.player_error)
+                status == PlaybackStatus.FAILED -> stringResource(R.string.player_error_final)
+                else -> null
+            }
+            if (label != null) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+            }
+        }
+        val channel = focused
+        if (channel != null) {
+            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChannelLogo(channel.logo, channel.name, size = 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    channel.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            NowNext(
+                programmes = programmes,
+                descriptionLines = 6,
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+            )
+        }
+        if (epgLoading) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                stringResource(R.string.epg_loading),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -183,6 +297,8 @@ private fun ChannelList(
     channels: List<ChannelItem>,
     groupKey: String,
     restoreChannelId: Long,
+    nowTitle: (ChannelItem) -> String?,
+    onFocused: (ChannelItem) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onPlay: (ChannelItem) -> Unit,
 ) {
@@ -208,11 +324,13 @@ private fun ChannelList(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { index, channel ->
+            val now = nowTitle(channel)
             ListItem(
                 selected = false,
                 onClick = { onPlay(channel) },
                 onLongClick = { onToggleFavorite(channel) },
-                modifier = if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier,
+                modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onFocused(channel) },
                 scale = ListItemDefaults.scale(focusedScale = 1f),
                 leadingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,6 +346,9 @@ private fun ChannelList(
                 headlineContent = {
                     Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
+                supportingContent = if (now != null) {
+                    { Text(now, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                } else null,
                 trailingContent = if (channel.favorite) {
                     { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(20.dp)) }
                 } else null,

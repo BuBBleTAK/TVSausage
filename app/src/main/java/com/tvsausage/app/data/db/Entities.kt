@@ -1,5 +1,6 @@
 package com.tvsausage.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -22,6 +23,9 @@ data class PlaylistEntity(
     val epgUrl: String? = null,
     val lastRefresh: Long = 0,
     val channelCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val epgLastRefresh: Long = 0,
+    @ColumnInfo(defaultValue = "0") val vodCount: Int = 0,
+    @ColumnInfo(defaultValue = "0") val seriesCount: Int = 0,
 )
 
 @Entity(
@@ -89,6 +93,7 @@ data class ChannelItem(
     val number: Int?,
     val sortIndex: Int,
     val groupTitle: String,
+    val tvgId: String?,
     val userAgent: String?,
     val referrer: String?,
     val favorite: Boolean,

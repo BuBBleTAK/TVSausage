@@ -6,7 +6,12 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.tvsausage.app.data.MediaRepository
 import com.tvsausage.app.data.PlaylistRepository
+import com.tvsausage.app.data.epg.EpgRepository
+import com.tvsausage.app.player.LiveController
+import com.tvsausage.app.player.TvPlayer
+import kotlinx.coroutines.Dispatchers
 import com.tvsausage.app.data.db.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -25,23 +30,34 @@ class AppContainer(context: Context) {
 
     val database: AppDatabase = AppDatabase.create(context)
 
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val epg = EpgRepository(database, http, context.cacheDir)
+
     val playlists = PlaylistRepository(
         db = database,
         http = http,
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE),
+        epg = epg,
+        scope = scope,
     )
+
+    val media = MediaRepository(database, http)
+
+    /** Lecteur TV partagé entre l'aperçu de la liste et le plein écran. */
+    val livePlayer: TvPlayer by lazy { TvPlayer(context, http, live = true) }
+
+    val liveController: LiveController by lazy { LiveController(livePlayer) }
 }
 
 class TvSausageApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
-    val appScope = CoroutineScope(SupervisorJob())
-
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        appScope.launch { container.playlists.refreshStale(maxAgeMs = 12 * 60 * 60 * 1000L) }
+        container.scope.launch { container.playlists.refreshStale(maxAgeMs = 12 * 60 * 60 * 1000L) }
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

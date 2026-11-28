@@ -34,7 +34,11 @@ data class TrackOption(
  * suffit pour lancer la lecture) et repli automatique sur un décodeur logiciel.
  */
 @OptIn(UnstableApi::class)
-class TvPlayer(context: Context, private val http: OkHttpClient) {
+class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean = true) {
+
+    /** URL en cours, pour ne pas relancer un flux déjà lu (aperçu → plein écran). */
+    var currentUrl: String? = null
+        private set
 
     private val trackSelector = DefaultTrackSelector(context).apply {
         parameters = buildUponParameters()
@@ -54,15 +58,21 @@ class TvPlayer(context: Context, private val http: OkHttpClient) {
     )
         .setTrackSelector(trackSelector)
         .setLoadControl(
-            DefaultLoadControl.Builder()
-                .setBufferDurationsMs(
-                    /* minBufferMs = */ 15_000,
-                    /* maxBufferMs = */ 50_000,
-                    /* bufferForPlaybackMs = */ 1_000,
-                    /* bufferForPlaybackAfterRebufferMs = */ 2_500,
-                )
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .build(),
+            if (live) {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        /* minBufferMs = */ 15_000,
+                        /* maxBufferMs = */ 50_000,
+                        /* bufferForPlaybackMs = */ 1_000,
+                        /* bufferForPlaybackAfterRebufferMs = */ 2_500,
+                    )
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            } else {
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
+                    .build()
+            },
         )
         .build()
         .apply {
@@ -73,16 +83,32 @@ class TvPlayer(context: Context, private val http: OkHttpClient) {
             playWhenReady = true
         }
 
-    fun play(url: String, userAgent: String?, referrer: String?, forceHls: Boolean) {
+    private fun sourceFactory(userAgent: String?, referrer: String?): DefaultMediaSourceFactory {
         val dataSource = OkHttpDataSource.Factory(http)
             .setUserAgent(userAgent ?: DEFAULT_USER_AGENT)
             .setDefaultRequestProperties(if (referrer != null) mapOf("Referer" to referrer) else emptyMap())
-        val item = MediaItem.Builder()
-            .setUri(url)
-            .apply { if (forceHls || looksLikeHls(url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
-            .build()
-        val source = DefaultMediaSourceFactory(dataSource, extractors).createMediaSource(item)
-        exoPlayer.setMediaSource(source)
+        return DefaultMediaSourceFactory(dataSource, extractors)
+    }
+
+    private fun item(url: String, forceHls: Boolean, id: String? = null): MediaItem = MediaItem.Builder()
+        .setUri(url)
+        .apply { if (id != null) setMediaId(id) }
+        .apply { if (forceHls || looksLikeHls(url)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+        .build()
+
+    fun play(url: String, userAgent: String?, referrer: String?, forceHls: Boolean) {
+        currentUrl = url
+        exoPlayer.setMediaSource(sourceFactory(userAgent, referrer).createMediaSource(item(url, forceHls)))
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    /** Lecture d'une liste (épisodes d'une série) : l'épisode suivant s'enchaîne tout seul. */
+    fun playList(urls: List<String>, startIndex: Int, startPositionMs: Long) {
+        val factory = sourceFactory(null, null)
+        val sources = urls.map { factory.createMediaSource(item(it, forceHls = false, id = it)) }
+        currentUrl = urls.getOrNull(startIndex)
+        exoPlayer.setMediaSources(sources, startIndex, startPositionMs)
         exoPlayer.prepare()
         exoPlayer.play()
     }
@@ -92,7 +118,10 @@ class TvPlayer(context: Context, private val http: OkHttpClient) {
         exoPlayer.prepare()
     }
 
-    fun stop() = exoPlayer.stop()
+    fun stop() {
+        currentUrl = null
+        exoPlayer.stop()
+    }
 
     fun release() = exoPlayer.release()
 
