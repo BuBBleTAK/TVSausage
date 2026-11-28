@@ -1,13 +1,13 @@
 package com.tvsausage.app.screenshots
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import com.tvsausage.app.TvSausageApp
@@ -39,7 +39,7 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class ScreenshotTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var server: FakeServer
     private val app get() = ApplicationProvider.getApplicationContext<TvSausageApp>()
@@ -68,10 +68,23 @@ class ScreenshotTest {
         compose.waitForIdle()
     }
 
+    /**
+     * captureToImage() bloque sous Robolectric : on dessine directement la fenêtre
+     * de l'activité de test dans une image (rendu natif activé par @GraphicsMode).
+     */
     private fun capture(name: String) {
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val root = compose.activity.window.decorView.rootView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
         val dir = File("build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Donne le focus à l'élément cliquable (carte, ligne) qui porte ce texte. */
+    private fun focusable(text: String) {
+        compose.onAllNodes(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
+            .onFirst()
+            .requestFocus()
     }
 
     private fun home(tab: Int) {
@@ -86,7 +99,7 @@ class ScreenshotTest {
     fun liveTv() {
         home(0)
         settle()
-        compose.onNodeWithText("TF1").requestFocus()
+        focusable("TF1")
         settle(2500)
         capture("1-tv-en-direct")
     }
@@ -95,7 +108,7 @@ class ScreenshotTest {
     fun movies() {
         home(1)
         settle()
-        compose.onAllNodesWithText("Inception (2010)", useUnmergedTree = true).onFirst().requestFocus()
+        focusable("Inception (2010)")
         settle(2500)
         capture("2-films")
     }
@@ -104,7 +117,7 @@ class ScreenshotTest {
     fun series() {
         home(2)
         settle()
-        compose.onAllNodesWithText("Lupin", useUnmergedTree = true).onFirst().requestFocus()
+        focusable("Lupin")
         settle(2000)
         capture("3-series")
     }
