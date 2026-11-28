@@ -31,13 +31,17 @@ sideload) : une nouvelle version s'installe par-dessus l'ancienne sans perdre le
 | Où | Touche | Action |
 |---|---|---|
 | Liste des chaînes | ▲▼ sur les groupes | change de groupe |
-| Liste des chaînes | OK | lance la chaîne |
+| Liste des chaînes | ▲▼ sur les chaînes | aperçu vidéo + programme en cours, résumé et suite |
+| Liste des chaînes | OK | plein écran (sans relancer le flux) |
 | Liste des chaînes | appui long OK | ajoute / retire des favoris |
 | Lecteur | ▲▼ (ou CH+/CH−) | zapping |
 | Lecteur | ◀ | liste des chaînes |
 | Lecteur | ▶ | format d'image, piste audio, sous-titres |
 | Lecteur | OK | bandeau d'infos |
 | Lecteur | Retour | ferme le panneau, puis revient à la liste |
+| Films / Séries | ▲▼◀▶ sur les affiches | résumé, année, note et genre en haut |
+| Films / Séries | OK | fiche détaillée (résumé, casting, saisons, épisodes) |
+| Lecteur films | OK / ◀▶ | contrôles, avance / retour ; l'épisode suivant s'enchaîne |
 
 Une playlist de démo (chaînes publiques françaises d'[iptv-org](https://github.com/iptv-org/iptv))
 peut être ajoutée depuis l'écran d'accueil pour tester.
@@ -57,7 +61,9 @@ L'APK est produit dans `app/build/outputs/apk/release/`.
 
 - [x] **Phase 0** : projet, CI, APK signé
 - [x] **Phase 1** : playlists M3U / Xtream, groupes, favoris, lecteur avec zapping rapide
-- [ ] **Phase 2** : guide des programmes (EPG XMLTV / Xtream), en cours / à suivre, catch-up
-- [ ] **Phase 3** : films et séries Xtream (VOD), reprise de lecture, recherche
+- [x] **Phase 2a** : EPG (XMLTV, et EPG courte Xtream en repli), en cours / ensuite, aperçu vidéo dans la liste
+- [ ] **Phase 2b** : grille TV complète, catch-up / replay
+- [x] **Phase 3** : films et séries (Xtream et M3U), affiches, résumés, saisons, reprise de lecture
+- [ ] **Phase 3b** : recherche globale, résumés TMDB pour les playlists M3U
 - [ ] **Phase 4** : contrôle parental, réglages du lecteur (user-agent, tampon), sauvegarde
 - [ ] **Phase 5** : profils de démarrage, mesures de fluidité sur Shield
