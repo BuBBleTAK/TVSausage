@@ -163,7 +163,7 @@ private fun ChannelBrowser(
     Row(Modifier.fillMaxSize()) {
         // Colonne des groupes : le simple fait de passer dessus change la liste des chaînes.
         LazyColumn(
-            modifier = Modifier.width(250.dp).fillMaxHeight().focusRestorer(),
+            modifier = Modifier.width(200.dp).fillMaxHeight().focusRestorer(),
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -216,7 +216,7 @@ private fun ChannelBrowser(
             }
         }
         Spacer(Modifier.width(20.dp))
-        PreviewPanel(vm, Modifier.width(460.dp).fillMaxHeight())
+        PreviewPanel(vm, Modifier.weight(0.9f).fillMaxHeight())
     }
 }
 
@@ -338,9 +338,9 @@ private fun ChannelList(
                             (channel.number ?: (index + 1)).toString(),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.widthIn(min = 44.dp),
+                            modifier = Modifier.widthIn(min = 36.dp),
                         )
-                        ChannelLogo(channel.logo, channel.name, size = 44.dp)
+                        ChannelLogo(channel.logo, channel.name, size = 40.dp)
                     }
                 },
                 headlineContent = {

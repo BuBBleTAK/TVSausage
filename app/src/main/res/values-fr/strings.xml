@@ -79,4 +79,5 @@
     <string name="details_error">Impossible de charger la fiche : %1$s</string>
     <string name="epg_loading">Mise à jour du guide TV…</string>
     <string name="settings_media_counts">%1$d chaînes · %2$d films · %3$d séries · mise à jour %4$s</string>
+    <string name="group_all_media">Tout</string>
 </resources>

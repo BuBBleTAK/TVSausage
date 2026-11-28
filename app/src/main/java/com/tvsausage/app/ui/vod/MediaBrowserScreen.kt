@@ -64,13 +64,13 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
 
     Row(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.width(250.dp).fillMaxHeight().focusRestorer(),
+            modifier = Modifier.width(220.dp).fillMaxHeight().focusRestorer(),
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(groups, key = { it.key }) { group ->
                 val name = when (group.key) {
-                    GroupKey.ALL -> stringResource(R.string.group_all)
+                    GroupKey.ALL -> stringResource(R.string.group_all_media)
                     GroupKey.RECENT -> stringResource(R.string.group_recent)
                     GroupKey.CONTINUE -> stringResource(R.string.group_continue)
                     else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
@@ -170,7 +170,7 @@ private fun PosterGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 150.dp),
+        columns = GridCells.Adaptive(minSize = 104.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 8.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),

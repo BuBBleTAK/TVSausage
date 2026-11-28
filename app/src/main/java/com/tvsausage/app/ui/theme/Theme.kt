@@ -1,7 +1,13 @@
 package com.tvsausage.app.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
@@ -28,6 +34,10 @@ fun TvSausageTheme(content: @Composable () -> Unit) {
             inverseOnSurface = Color.Black,
             error = Color(0xFFFF6B6B),
         ),
-        content = content,
-    )
+    ) {
+        // Couleur de texte par défaut : sans elle, un Text sans couleur explicite sort en noir.
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Box(Modifier.fillMaxSize().background(Background)) { content() }
+        }
+    }
 }
