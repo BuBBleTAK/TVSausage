@@ -83,7 +83,8 @@ class FakeServer {
     private fun xmltv(): String {
         val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US).apply { timeZone = TimeZone.getTimeZone("Europe/Paris") }
         val hour = 3_600_000L
-        val start = System.currentTimeMillis() / hour * hour - hour / 2
+        // Calé sur l'instant présent (à la minute) : « Le 20h » est en cours quelle que soit l'heure du test.
+        val start = System.currentTimeMillis() / 60_000 * 60_000 - hour / 2
         fun t(ms: Long) = fmt.format(Date(ms))
         fun prog(ch: String, s: Long, e: Long, title: String, desc: String) =
             """<programme start="${t(s)}" stop="${t(e)}" channel="$ch"><title lang="fr">$title</title><desc lang="fr">$desc</desc></programme>"""
