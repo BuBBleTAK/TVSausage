@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.tvsausage.app.data.db.MediaKind
@@ -109,6 +110,10 @@ class ScreenshotTest {
         home(0)
         settle()
         focusable("TF1")
+        // OK sur la chaîne : lance l'aperçu (il ne démarre plus au simple survol).
+        compose.onAllNodes(hasText("TF1") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .onFirst()
+            .performClick()
         settle(2500)
         capture("1-tv-en-direct")
     }
@@ -185,6 +190,7 @@ class ScreenshotTest {
         capture("6-lecteur-tv-commandes")
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun moviePlayerControls() {
         val id = runBlocking {
@@ -194,7 +200,23 @@ class ScreenshotTest {
             TvSausageTheme { VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0) }
         }
         settle(1500)
-        compose.onNode(hasText("+ 30 s")).assertExists()
+        // ▲ ouvre la barre de lecture (barre de progression + boutons).
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(1000)
+        compose.onNode(hasText("Subtitles")).assertExists()
         capture("7-lecteur-film")
+    }
+
+    /** Régression : ▲ depuis une affiche de droite revient sur l'onglet Films, pas sur Paramètres. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun upArrowReturnsToCurrentTab() {
+        home(1)
+        settle()
+        focusable("Dune") // affiche la plus à droite de la première rangée
+        settle(800)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(800)
+        compose.onNode(hasText("Movies") and isFocused()).assertExists()
     }
 }

@@ -55,8 +55,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
-import androidx.tv.material3.DenseListItem
-import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
@@ -64,6 +62,7 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.ChannelItem
 import com.tvsausage.app.ui.components.ChannelLogo
+import com.tvsausage.app.ui.components.CompactRow
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
 
@@ -165,8 +164,8 @@ private fun ChannelBrowser(
         // Colonne des groupes : le simple fait de passer dessus change la liste des chaînes.
         LazyColumn(
             modifier = Modifier.width(200.dp).fillMaxHeight().focusRestorer(),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             itemsIndexed(groups, key = { _, g -> g.key }) { _, group ->
                 val name = when (group.key) {
@@ -174,23 +173,28 @@ private fun ChannelBrowser(
                     GroupKey.FAVORITES -> stringResource(R.string.group_favorites)
                     else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
                 }
-                DenseListItem(
+                CompactRow(
                     selected = group.key == selectedGroup,
                     onClick = { vm.selectGroup(group.key) },
                     modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
-                    scale = ListItemDefaults.scale(focusedScale = 1f),
-                    leadingContent = if (group.key == GroupKey.FAVORITES) {
-                        { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(18.dp)) }
-                    } else null,
-                    headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingContent = {
-                        Text(
-                            group.count.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                )
+                ) {
+                    if (group.key == GroupKey.FAVORITES) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        group.count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(16.dp))
@@ -210,9 +214,8 @@ private fun ChannelBrowser(
                     nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
                     onFocused = vm::onChannelFocused,
                     onToggleFavorite = vm::toggleFavorite,
-                    onPlay = { channel ->
-                        vm.onPlay(channel)
-                        onPlay(playlistId, channel.id, selectedGroup)
+                    onClick = { channel ->
+                        if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
                     },
                 )
             }
@@ -254,14 +257,34 @@ private fun PreviewPanel(vm: LiveViewModel, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize(),
             )
             val label = when {
-                focused == null -> null
-                playing?.id != focused?.id || status == PlaybackStatus.LOADING -> stringResource(R.string.loading)
+                playing == null -> stringResource(R.string.preview_hint)
+                status == PlaybackStatus.LOADING -> stringResource(R.string.loading)
                 status == PlaybackStatus.RETRYING -> stringResource(R.string.player_error)
                 status == PlaybackStatus.FAILED -> stringResource(R.string.player_error_final)
                 else -> null
             }
             if (label != null) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            // Nom de la chaîne en aperçu, en haut à gauche de la vidéo.
+            playing?.let {
+                Text(
+                    it.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .background(Color(0xAA000000), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
         }
         val channel = focused
@@ -280,6 +303,12 @@ private fun PreviewPanel(vm: LiveViewModel, modifier: Modifier) {
                 programmes = programmes,
                 descriptionLines = 6,
                 modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+            )
+            Text(
+                stringResource(if (playing?.id == channel.id) R.string.preview_ok_fullscreen else R.string.preview_ok_preview),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp),
             )
         }
         if (epgLoading) {
@@ -303,7 +332,7 @@ private fun ChannelList(
     nowTitle: (ChannelItem) -> String?,
     onFocused: (ChannelItem) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
-    onPlay: (ChannelItem) -> Unit,
+    onClick: (ChannelItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val restoreIndex = remember(groupKey) {
@@ -315,7 +344,7 @@ private fun ChannelList(
     // quand on navigue dans les onglets : sinon la sélection redescendrait toute seule.
     LaunchedEffect(groupKey) {
         if (shouldRestoreFocus()) {
-            listState.scrollToItem((restoreIndex - 3).coerceAtLeast(0))
+            listState.scrollToItem((restoreIndex - 5).coerceAtLeast(0))
             restoreFocus.requestFocusSoon()
         } else {
             listState.scrollToItem(0)
@@ -325,39 +354,48 @@ private fun ChannelList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().focusRestorer(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { index, channel ->
             val now = nowTitle(channel)
-            DenseListItem(
-                selected = false,
-                onClick = { onPlay(channel) },
+            CompactRow(
+                onClick = { onClick(channel) },
                 onLongClick = { onToggleFavorite(channel) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },
-                scale = ListItemDefaults.scale(focusedScale = 1f),
-                leadingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            (channel.number ?: (index + 1)).toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.widthIn(min = 32.dp),
-                        )
-                        ChannelLogo(channel.logo, channel.name, size = 30.dp)
-                    }
-                },
-                headlineContent = {
-                    Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                supportingContent = if (now != null) {
-                    { Text(now, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                } else null,
-                trailingContent = if (channel.favorite) {
-                    { Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(16.dp)) }
-                } else null,
-            )
+            ) {
+                Text(
+                    (channel.number ?: (index + 1)).toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(34.dp),
+                )
+                ChannelLogo(channel.logo, channel.name, size = 22.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    channel.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (now != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        now,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(0.8f),
+                    )
+                }
+                if (channel.favorite) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                }
+            }
         }
     }
 }

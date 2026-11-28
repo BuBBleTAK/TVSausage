@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,9 +58,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.Icon
@@ -78,13 +77,13 @@ import com.tvsausage.app.ui.components.ControlRow
 import com.tvsausage.app.ui.components.NowNext
 import com.tvsausage.app.ui.components.OverlayPanel
 import com.tvsausage.app.ui.components.PauseIcon
-import com.tvsausage.app.ui.components.PlayerOptionsPanel
+import com.tvsausage.app.ui.components.showTrackDialog
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
 
-/** NONE : vidéo seule · CONTROLS : bandeau + boutons · CHANNELS / OPTIONS : panneaux latéraux. */
-private enum class Overlay { NONE, CONTROLS, CHANNELS, OPTIONS }
+/** NONE : vidéo seule · CONTROLS : bandeau + boutons · CHANNELS : liste des chaînes. */
+private enum class Overlay { NONE, CONTROLS, CHANNELS }
 
 @Composable
 fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () -> Unit) {
@@ -100,9 +99,9 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     var bannerVisible by remember { mutableStateOf(true) }
     // Incrémenté à chaque touche : relance le délai de masquage automatique.
     var activity by remember { mutableIntStateOf(0) }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var isPlaying by remember { mutableStateOf(exo.isPlaying) }
     val rootFocus = remember { FocusRequester() }
+    val context = LocalContext.current
 
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
@@ -167,7 +166,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                         AndroidKeyEvent.KEYCODE_DPAD_UP -> { vm.zap(-1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { vm.zap(+1); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { overlay = Overlay.CHANNELS; true }
-                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MENU -> { overlay = Overlay.OPTIONS; true }
+                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MENU,
                         AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
                         AndroidKeyEvent.KEYCODE_NUMPAD_ENTER, AndroidKeyEvent.KEYCODE_INFO -> {
                             overlay = Overlay.CONTROLS; bannerVisible = true; true
@@ -200,7 +199,6 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                     player = exo
                 }
             },
-            update = { it.resizeMode = resizeMode },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
@@ -221,7 +219,8 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                             favorite = current.favorite,
                             onPlayPause = { vm.controller.player.togglePause() },
                             onChannels = { overlay = Overlay.CHANNELS },
-                            onOptions = { overlay = Overlay.OPTIONS },
+                            onAudio = { showTrackDialog(context, vm.controller.player, C.TRACK_TYPE_AUDIO) },
+                            onSubtitles = { showTrackDialog(context, vm.controller.player, C.TRACK_TYPE_TEXT) },
                             onFavorite = { vm.toggleFavorite(current) },
                         )
                     }
@@ -238,13 +237,6 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                 onClose = { overlay = Overlay.NONE },
                 modifier = Modifier.align(Alignment.CenterStart),
             )
-            Overlay.OPTIONS -> PlayerOptionsPanel(
-                player = vm.controller.player,
-                resizeMode = resizeMode,
-                onResizeMode = { resizeMode = it },
-                onClose = { overlay = Overlay.NONE },
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
             else -> Unit
         }
     }
@@ -256,7 +248,8 @@ private fun LiveControls(
     favorite: Boolean,
     onPlayPause: () -> Unit,
     onChannels: () -> Unit,
-    onOptions: () -> Unit,
+    onAudio: () -> Unit,
+    onSubtitles: () -> Unit,
     onFavorite: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -269,7 +262,8 @@ private fun LiveControls(
             modifier = Modifier.focusRequester(first),
         )
         ControlButton(stringResource(R.string.player_channels), onChannels, icon = Icons.AutoMirrored.Filled.List)
-        ControlButton(stringResource(R.string.player_options), onOptions, icon = Icons.Filled.Settings)
+        ControlButton(stringResource(R.string.player_audio), onAudio)
+        ControlButton(stringResource(R.string.player_subtitles), onSubtitles)
         ControlButton(
             stringResource(if (favorite) R.string.player_unfavorite else R.string.player_favorite),
             onFavorite,

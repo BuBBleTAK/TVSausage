@@ -31,8 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.DenseListItem
-import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
@@ -40,6 +38,7 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
+import com.tvsausage.app.ui.components.CompactRow
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
 import kotlinx.coroutines.delay
@@ -76,22 +75,26 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
                     GroupKey.CONTINUE -> stringResource(R.string.group_continue)
                     else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
                 }
-                DenseListItem(
+                CompactRow(
                     selected = group.key == selected,
                     onClick = { vm.selectGroup(group.key) },
                     modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
-                    scale = ListItemDefaults.scale(focusedScale = 1f),
-                    headlineContent = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingContent = group.count?.let {
-                        {
-                            Text(
-                                it.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                )
+                ) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    group.count?.let {
+                        Text(
+                            it.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.width(24.dp))

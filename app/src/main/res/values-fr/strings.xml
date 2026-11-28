@@ -54,7 +54,7 @@
     <string name="aspect_zoom">Zoomer</string>
     <string name="player_error">Flux indisponible. Nouvelle tentative…</string>
     <string name="player_error_final">Impossible de lire ce flux.</string>
-    <string name="player_hint">OK commandes · ▲▼ changer de chaîne · ◀ liste des chaînes · ▶ options</string>
+    <string name="player_hint">OK ou ▶ commandes · ▲▼ changer de chaîne · ◀ liste des chaînes</string>
     <string name="epg_now">EN COURS</string>
     <string name="epg_next">ENSUITE</string>
     <string name="epg_none">Pas d\'information sur le programme</string>
@@ -91,4 +91,8 @@
     <string name="player_next_episode">Épisode suivant</string>
     <string name="refresh">Actualiser</string>
     <string name="refresh_failed">Échec de la mise à jour</string>
+    <string name="preview_hint">OK sur une chaîne pour l\'aperçu</string>
+    <string name="preview_ok_preview">OK : lancer l\'aperçu</string>
+    <string name="preview_ok_fullscreen">OK à nouveau : plein écran</string>
+    <string name="vod_hint">◀▶ se déplacer dans la barre de progression · ▼ boutons · Retour pour fermer</string>
 </resources>

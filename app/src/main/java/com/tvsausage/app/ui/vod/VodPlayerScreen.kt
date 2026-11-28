@@ -18,10 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,12 +55,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
@@ -69,7 +71,8 @@ import com.tvsausage.app.player.TvPlayer
 import com.tvsausage.app.ui.components.ControlButton
 import com.tvsausage.app.ui.components.ControlRow
 import com.tvsausage.app.ui.components.PauseIcon
-import com.tvsausage.app.ui.components.PlayerOptionsPanel
+import com.tvsausage.app.ui.components.SeekBar
+import com.tvsausage.app.ui.components.showTrackDialog
 import com.tvsausage.app.ui.components.ProgressLine
 import com.tvsausage.app.ui.components.requestFocusSoon
 import kotlinx.coroutines.delay
@@ -213,23 +216,30 @@ private fun formatTime(ms: Long): String {
 @Composable
 fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
     val app = LocalContext.current.applicationContext as Application
+    val context = LocalContext.current
     val vm: VodPlayerViewModel = viewModel { VodPlayerViewModel(app, kind, id, episodeId, startMs) }
     val title by vm.title.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val hasNext by vm.hasNext.collectAsStateWithLifecycle()
 
-    var controlsVisible by remember { mutableStateOf(true) }
-    var optionsVisible by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(false) }
     var activity by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    // Bulle « −10 s / +10 s » affichée brièvement après un saut, sans ouvrir la barre.
+    var seekLabel by remember { mutableStateOf<String?>(null) }
+    var seekToken by remember { mutableIntStateOf(0) }
     val rootFocus = remember { FocusRequester() }
 
-    fun show() { controlsVisible = true; activity++ }
+    fun seek(delta: Long) {
+        vm.seekBy(delta)
+        position = vm.positionMs
+        seekLabel = if (delta < 0) "− ${-delta / 1000} s" else "+ ${delta / 1000} s"
+        seekToken++
+    }
 
-    // Position rafraîchie deux fois par seconde (affichage de la barre de progression).
+    // Position rafraîchie deux fois par seconde (barre et bulle de progression).
     LaunchedEffect(Unit) {
         while (true) {
             position = vm.positionMs
@@ -237,15 +247,18 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
             delay(500)
         }
     }
+    LaunchedEffect(seekToken) {
+        if (seekLabel != null) { delay(1_500); seekLabel = null }
+    }
     // Masquage automatique après 5 s sans touche, si la lecture est en cours.
-    LaunchedEffect(activity, isPlaying, optionsVisible) {
-        if (isPlaying && !optionsVisible) {
+    LaunchedEffect(activity, isPlaying, controlsVisible) {
+        if (controlsVisible && isPlaying) {
             delay(5_000)
             controlsVisible = false
         }
     }
-    LaunchedEffect(controlsVisible, optionsVisible) {
-        if (!controlsVisible && !optionsVisible) rootFocus.requestFocusSoon()
+    LaunchedEffect(controlsVisible) {
+        if (!controlsVisible) rootFocus.requestFocusSoon()
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -255,9 +268,7 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    BackHandler(enabled = optionsVisible || controlsVisible) {
-        if (optionsVisible) optionsVisible = false else controlsVisible = false
-    }
+    BackHandler(enabled = controlsVisible) { controlsVisible = false }
 
     Box(
         Modifier
@@ -269,18 +280,22 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                 val code = event.key.nativeKeyCode
                 when (code) {
                     AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY,
-                    AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> { vm.togglePause(); show(); return@onPreviewKeyEvent true }
-                    AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> { vm.seekBy(-10_000); show(); return@onPreviewKeyEvent true }
-                    AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { vm.seekBy(30_000); show(); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> { vm.togglePause(); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_MEDIA_REWIND -> { seek(-10_000); return@onPreviewKeyEvent true }
+                    AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seek(10_000); return@onPreviewKeyEvent true }
                 }
-                if (optionsVisible || controlsVisible) return@onPreviewKeyEvent false
-                // Barre masquée : ◀▶ reculent / avancent directement, les autres touches l'affichent.
+                // Barre ouverte : les touches pilotent la barre de progression et les boutons.
+                if (controlsVisible) return@onPreviewKeyEvent false
                 when (code) {
-                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { vm.seekBy(-10_000); show(); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { vm.seekBy(30_000); show(); true }
-                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER,
-                    AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_DPAD_DOWN,
-                    AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_INFO -> { show(); true }
+                    // ◀▶ : recul / avance de 10 s, sans ouvrir la barre.
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { seek(-10_000); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { seek(10_000); true }
+                    // OK : pause / lecture.
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER,
+                    AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> { vm.togglePause(); true }
+                    // ▲ : ouvre la barre de lecture.
+                    AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_MENU,
+                    AndroidKeyEvent.KEYCODE_INFO -> { controlsVisible = true; true }
                     else -> false
                 }
             }
@@ -300,48 +315,86 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                     setShutterBackgroundColor(AndroidColor.BLACK)
                 }
             },
-            update = { it.resizeMode = resizeMode },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
 
         if (error) {
-            Text(
-                stringResource(R.string.player_error_final),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                modifier = Modifier
+            Badge(stringResource(R.string.player_error_final), Modifier.align(Alignment.Center))
+        } else if (!isPlaying && !controlsVisible && duration > 0) {
+            // En pause, barre fermée : icône au centre pour qu'on sache où on en est.
+            Box(
+                Modifier
                     .align(Alignment.Center)
-                    .background(Color(0xAA000000), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            )
+                    .size(88.dp)
+                    .background(Color(0xAA000000), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(PauseIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+            }
         }
 
-        if (controlsVisible && !optionsVisible) {
+        seekLabel?.let { label ->
+            if (!controlsVisible) {
+                SeekBubble(
+                    label = label,
+                    position = position,
+                    duration = duration,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp),
+                )
+            }
+        }
+
+        if (controlsVisible) {
             VodControls(
                 title = title,
                 position = position,
                 duration = duration,
                 isPlaying = isPlaying,
                 hasNext = hasNext,
+                onSeekBy = { delta -> vm.seekBy(delta); position = vm.positionMs; activity++ },
                 onPlayPause = { vm.togglePause(); activity++ },
-                onBack = { vm.seekBy(-10_000); activity++ },
-                onForward = { vm.seekBy(30_000); activity++ },
-                onOptions = { optionsVisible = true },
+                onAudio = { showTrackDialog(context, vm.player, C.TRACK_TYPE_AUDIO) },
+                onSubtitles = { showTrackDialog(context, vm.player, C.TRACK_TYPE_TEXT) },
                 onNext = { vm.next(); activity++ },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
 
-        if (optionsVisible) {
-            PlayerOptionsPanel(
-                player = vm.player,
-                resizeMode = resizeMode,
-                onResizeMode = { resizeMode = it },
-                onClose = { optionsVisible = false; show() },
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        }
+@Composable
+private fun Badge(text: String, modifier: Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = Color.White,
+        modifier = modifier
+            .background(Color(0xAA000000), RoundedCornerShape(8.dp))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun SeekBubble(label: String, position: Long, duration: Long, modifier: Modifier) {
+    Column(
+        modifier
+            .width(320.dp)
+            .background(Color(0xCC000000), RoundedCornerShape(10.dp))
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        Text(
+            "${formatTime(position)} / ${if (duration > 0) formatTime(duration) else "--:--"}",
+            style = MaterialTheme.typography.labelMedium,
+            color = Color(0xFFBBBBC8),
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        ProgressLine(
+            if (duration > 0) position.toFloat() / duration else 0f,
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
     }
 }
 
@@ -352,15 +405,15 @@ private fun VodControls(
     duration: Long,
     isPlaying: Boolean,
     hasNext: Boolean,
+    onSeekBy: (Long) -> Unit,
     onPlayPause: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onOptions: () -> Unit,
+    onAudio: () -> Unit,
+    onSubtitles: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier,
 ) {
-    val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { playFocus.requestFocusSoon() }
+    val seekFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { seekFocus.requestFocusSoon() }
     Column(
         modifier
             .fillMaxWidth()
@@ -374,12 +427,16 @@ private fun VodControls(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // Barre de progression : ◀▶ pour se déplacer quand elle est sélectionnée.
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(position), style = MaterialTheme.typography.labelLarge, color = Color.White)
             Spacer(Modifier.width(16.dp))
-            ProgressLine(
-                if (duration > 0) position.toFloat() / duration else 0f,
-                Modifier.weight(1f),
+            SeekBar(
+                positionMs = position,
+                durationMs = duration,
+                onSeekBy = onSeekBy,
+                focusRequester = seekFocus,
+                modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(16.dp))
             Text(
@@ -389,16 +446,20 @@ private fun VodControls(
             )
         }
         ControlRow(Modifier.padding(top = 16.dp)) {
-            ControlButton(stringResource(R.string.player_seek_back), onBack)
             ControlButton(
                 label = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                 icon = if (isPlaying) PauseIcon else Icons.Filled.PlayArrow,
                 onClick = onPlayPause,
-                modifier = Modifier.focusRequester(playFocus),
             )
-            ControlButton(stringResource(R.string.player_seek_forward), onForward)
-            ControlButton(stringResource(R.string.player_options), onOptions, icon = Icons.Filled.Settings)
+            ControlButton(stringResource(R.string.player_audio), onAudio)
+            ControlButton(stringResource(R.string.player_subtitles), onSubtitles)
             if (hasNext) ControlButton(stringResource(R.string.player_next_episode), onNext)
         }
+        Text(
+            stringResource(R.string.vod_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF8A8A99),
+            modifier = Modifier.padding(top = 10.dp),
+        )
     }
 }

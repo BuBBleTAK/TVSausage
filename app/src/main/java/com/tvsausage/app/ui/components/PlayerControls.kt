@@ -1,56 +1,57 @@
 package com.tvsausage.app.ui.components
 
-import android.view.KeyEvent as AndroidKeyEvent
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.Icon
-import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
-import com.tvsausage.app.player.TrackOption
 import com.tvsausage.app.player.TvPlayer
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.android.awaitFrame
+import android.view.KeyEvent as AndroidKeyEvent
 
 /** Icône « pause » (absente du jeu d'icônes de base). */
 val PauseIcon: ImageVector = materialIcon(name = "Filled.Pause") {
@@ -60,17 +61,26 @@ val PauseIcon: ImageVector = materialIcon(name = "Filled.Pause") {
     }
 }
 
-@OptIn(UnstableApi::class)
-val ASPECT_MODES = listOf(
-    AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.aspect_fit,
-    AspectRatioFrameLayout.RESIZE_MODE_FILL to R.string.aspect_fill,
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to R.string.aspect_zoom,
-)
-
 /** Demande le focus après une frame : juste à la composition, la demande échoue souvent en silence. */
 suspend fun FocusRequester.requestFocusSoon() {
     awaitFrame()
     runCatching { requestFocus() }
+}
+
+/**
+ * Choix de la piste audio ou des sous-titres avec les fenêtres standard de Media3
+ * (noms de langue, « Aucun » pour couper les sous-titres).
+ */
+@OptIn(UnstableApi::class)
+fun showTrackDialog(context: Context, player: TvPlayer, trackType: Int) {
+    val title = context.getString(
+        if (trackType == C.TRACK_TYPE_AUDIO) R.string.player_audio else R.string.player_subtitles,
+    )
+    TrackSelectionDialogBuilder(context, title, player.exoPlayer, trackType)
+        .setShowDisableOption(trackType == C.TRACK_TYPE_TEXT)
+        .setAllowAdaptiveSelections(false)
+        .build()
+        .show()
 }
 
 /** Bouton compact de barre de lecture : icône et/ou libellé. */
@@ -80,10 +90,12 @@ fun ControlButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     Button(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         scale = ButtonDefaults.scale(focusedScale = 1.05f),
     ) {
@@ -110,86 +122,7 @@ fun OverlayPanel(modifier: Modifier, closeKey: Int, onClose: () -> Unit, content
     ) { content() }
 }
 
-/** Options de lecture : format d'image, piste audio, sous-titres. */
-@Composable
-fun PlayerOptionsPanel(
-    player: TvPlayer,
-    resizeMode: Int,
-    onResizeMode: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier,
-) {
-    val tracksVersion by player.tracksVersion.collectAsStateWithLifecycle()
-    var selectionVersion by remember { mutableIntStateOf(0) }
-    val audio = remember(tracksVersion, selectionVersion) { player.tracks(C.TRACK_TYPE_AUDIO) }
-    val text = remember(tracksVersion, selectionVersion) { player.tracks(C.TRACK_TYPE_TEXT) }
-    val textOff = remember(tracksVersion, selectionVersion) { player.isTextDisabled() || text.none { it.selected } }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocusSoon() }
-
-    @Composable
-    fun Header(title: String) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = Brand,
-            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 2.dp),
-        )
-    }
-
-    @Composable
-    fun Option(label: String, selected: Boolean, first: Boolean = false, onClick: () -> Unit) {
-        DenseListItem(
-            selected = selected,
-            onClick = onClick,
-            modifier = if (first) Modifier.focusRequester(focus) else Modifier,
-            scale = ListItemDefaults.scale(focusedScale = 1f),
-            headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        )
-    }
-
-    fun TrackOption.display(i: Int, fallback: String): String =
-        listOfNotNull(label, language).distinct().joinToString(" · ").ifEmpty { fallback.format(i + 1) }
-
-    val trackFallback = stringResource(R.string.player_track_default)
-    val offLabel = stringResource(R.string.player_tracks_none)
-
-    OverlayPanel(modifier, AndroidKeyEvent.KEYCODE_DPAD_LEFT, onClose) {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item { Header(stringResource(R.string.player_aspect)) }
-            ASPECT_MODES.forEachIndexed { i, (mode, label) ->
-                item {
-                    Option(stringResource(label), selected = mode == resizeMode, first = i == 0) { onResizeMode(mode) }
-                }
-            }
-            if (audio.size > 1) {
-                item { Header(stringResource(R.string.player_audio)) }
-                audio.forEachIndexed { i, option ->
-                    item {
-                        Option(option.display(i, trackFallback), option.selected) {
-                            player.selectTrack(C.TRACK_TYPE_AUDIO, option); selectionVersion++
-                        }
-                    }
-                }
-            }
-            if (text.isNotEmpty()) {
-                item { Header(stringResource(R.string.player_subtitles)) }
-                item {
-                    Option(offLabel, textOff) { player.selectTrack(C.TRACK_TYPE_TEXT, null); selectionVersion++ }
-                }
-                text.forEachIndexed { i, option ->
-                    item {
-                        Option(option.display(i, trackFallback), !textOff && option.selected) {
-                            player.selectTrack(C.TRACK_TYPE_TEXT, option); selectionVersion++
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Ligne de boutons centrée en bas d'écran. */
+/** Ligne de boutons en bas d'écran. */
 @Composable
 fun ControlRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Row(
@@ -197,4 +130,54 @@ fun ControlRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
+}
+
+/**
+ * Barre de progression navigable : quand elle a le focus, ◀▶ reculent / avancent
+ * de 10 s ; en maintenant la touche, le pas grandit (jusqu'à 2 min).
+ */
+@Composable
+fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onSeekBy: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+) {
+    var focused by remember { mutableStateOf(false) }
+    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    BoxWithConstraints(
+        modifier
+            .height(28.dp)
+            .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val repeat = event.nativeKeyEvent.repeatCount
+                val step = (10_000L * (1 + repeat / 3)).coerceAtMost(120_000L)
+                when (event.key.nativeKeyCode) {
+                    AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { onSeekBy(-step); true }
+                    AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> { onSeekBy(step); true }
+                    else -> false
+                }
+            }
+            .focusable(),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val barHeight = if (focused) 8.dp else 4.dp
+        ProgressLine(
+            fraction,
+            Modifier.fillMaxWidth().height(barHeight),
+            color = if (focused) Color.White else Brand,
+        )
+        if (focused) {
+            val thumb = 18.dp
+            Box(
+                Modifier
+                    .offset(x = (maxWidth - thumb) * fraction)
+                    .size(thumb)
+                    .background(Brand, CircleShape),
+            )
+        }
+    }
 }

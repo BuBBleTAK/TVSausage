@@ -10,6 +10,7 @@ import com.tvsausage.app.data.db.GroupEntity
 import com.tvsausage.app.data.db.PlaylistEntity
 import com.tvsausage.app.data.db.ProgrammeEntity
 import com.tvsausage.app.player.LiveController
+import com.tvsausage.app.player.PlaybackStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -132,18 +133,32 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Focus sur une chaîne : l'info s'affiche tout de suite, l'aperçu vidéo démarre
-     * après un court délai pour ne pas lancer un flux à chaque ligne survolée.
+     * Focus sur une chaîne : seules les infos (programme, résumé) suivent. L'aperçu
+     * vidéo ne change pas tant qu'on n'appuie pas sur OK.
      */
     fun onChannelFocused(channel: ChannelItem) {
         if (_focused.value?.id == channel.id) return
         _focused.value = channel
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            delay(PREVIEW_DELAY_MS)
-            controller.play(channel)
+            delay(EPG_FETCH_DELAY_MS)
             epg.ensureShortEpg(playlistId.value, channel)
         }
+    }
+
+    /**
+     * OK sur une chaîne : la lance en aperçu ; si elle y est déjà, renvoie vrai pour
+     * passer en plein écran (sans relancer le flux).
+     */
+    fun onChannelClicked(channel: ChannelItem): Boolean {
+        val current = controller.channel.value
+        if (current?.id == channel.id && controller.status.value != PlaybackStatus.FAILED) {
+            lastPlayedChannelId = channel.id
+            handingOffToFullscreen = true
+            return true
+        }
+        controller.play(channel)
+        return false
     }
 
     /** Retour du plein écran : la liste se recale sur la chaîne regardée (on a pu zapper). */
@@ -155,12 +170,6 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
             lastPlayedChannelId = it.id
             _focused.value = it
         }
-    }
-
-    fun onPlay(channel: ChannelItem) {
-        previewJob?.cancel()
-        lastPlayedChannelId = channel.id
-        handingOffToFullscreen = true
     }
 
     fun stopPreview() {
@@ -197,6 +206,6 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     }
 
     companion object {
-        private const val PREVIEW_DELAY_MS = 600L
+        private const val EPG_FETCH_DELAY_MS = 400L
     }
 }

@@ -10,7 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +48,7 @@ import com.tvsausage.app.ui.vod.MediaBrowserScreen
 import com.tvsausage.app.ui.vod.MediaViewModel
 import com.tvsausage.app.ui.theme.Brand
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
@@ -58,6 +66,7 @@ fun HomeScreen(
     val refreshFailed by liveVm.refreshFailed.collectAsStateWithLifecycle()
     val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    val tabFocus = remember { List(4) { FocusRequester() } }
     val tabs = listOf(
         stringResource(R.string.tab_live),
         stringResource(R.string.tab_movies),
@@ -75,7 +84,11 @@ fun HomeScreen(
             Spacer(Modifier.width(32.dp))
             TabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { index, title ->
-                    Tab(selected = index == tab, onFocus = { tab = index }) {
+                    Tab(
+                        selected = index == tab,
+                        onFocus = { tab = index },
+                        modifier = Modifier.focusRequester(tabFocus[index]),
+                    ) {
                         Text(
                             title,
                             style = MaterialTheme.typography.titleMedium,
@@ -93,7 +106,17 @@ fun HomeScreen(
                 onClick = liveVm::refreshActive,
             )
         }
-        Box(Modifier.fillMaxSize().padding(top = 16.dp)) {
+        // Flèche haut depuis n'importe quel élément du contenu : retour sur l'onglet courant,
+        // et non sur l'élément le plus proche à l'écran (Paramètres, Actualiser…).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 16.dp)
+                .focusProperties {
+                    exit = { direction -> if (direction == FocusDirection.Up) tabFocus[tab] else FocusRequester.Default }
+                }
+                .focusGroup(),
+        ) {
             when (tab) {
                 0 -> LiveScreen(vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist)
                 1 -> MediaBrowserScreen(vm = moviesVm, onOpen = onOpenMovie)
