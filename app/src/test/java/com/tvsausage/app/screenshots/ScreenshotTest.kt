@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.tvsausage.app.ui.vod.SearchScreen
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
@@ -373,5 +374,9 @@ class ScreenshotTest {
         settle(1200)
         compose.onAllNodes(hasText("Inception (2010)")).onFirst().assertExists()
         capture("9-recherche")
+        // Sans accent ni majuscule : « asterix » trouve « Astérix ».
+        compose.onNode(hasSetTextAction()).performTextReplacement("asterix")
+        settle(1200)
+        compose.onAllNodes(hasText("Astérix : Mission Cléopâtre")).onFirst().assertExists()
     }
 }

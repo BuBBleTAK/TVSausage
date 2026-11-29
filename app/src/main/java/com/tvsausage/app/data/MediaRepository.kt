@@ -10,7 +10,9 @@ import com.tvsausage.app.data.db.SeriesEntity
 import com.tvsausage.app.data.db.VodEntity
 import com.tvsausage.app.data.db.WatchProgressEntity
 import com.tvsausage.app.data.xtream.XtreamClient
+import com.tvsausage.app.data.search.TextNormalizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -87,11 +89,35 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
 
     // --- Recherche ----------------------------------------------------------------------
 
-    suspend fun search(kind: String, playlistId: Long, query: String): List<PosterItem> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return if (kind == com.tvsausage.app.data.db.MediaKind.VOD) vodDao.search(playlistId, q)
-        else seriesDao.search(playlistId, q)
+    /** Titres d'une playlist avec leur forme normalisée, gardés en mémoire jusqu'à la prochaine actualisation. */
+    private class SearchIndex(val key: String, val items: List<PosterItem>, val names: List<String>)
+
+    @Volatile
+    private var searchIndex: SearchIndex? = null
+
+    /**
+     * Recherche par titre, insensible à la casse et aux accents (« asterix » trouve
+     * « Astérix »). Les titres qui commencent par la recherche passent en premier.
+     */
+    suspend fun search(kind: String, playlistId: Long, query: String): List<PosterItem> = withContext(Dispatchers.Default) {
+        val q = TextNormalizer.normalize(query)
+        if (q.isEmpty()) return@withContext emptyList()
+        val refreshedAt = playlistDao.get(playlistId)?.lastRefresh ?: 0L
+        val key = "$kind/$playlistId/$refreshedAt"
+        val index = searchIndex?.takeIf { it.key == key } ?: run {
+            val all = if (kind == com.tvsausage.app.data.db.MediaKind.VOD) vodDao.observeAll(playlistId).first()
+            else seriesDao.observeAll(playlistId).first()
+            SearchIndex(key, all, all.map { TextNormalizer.normalize(it.name) }).also { searchIndex = it }
+        }
+        val starts = ArrayList<PosterItem>()
+        val contains = ArrayList<PosterItem>()
+        index.names.forEachIndexed { i, name ->
+            when {
+                name.startsWith(q) -> starts += index.items[i]
+                name.contains(q) -> contains += index.items[i]
+            }
+        }
+        (starts.sortedBy { it.name.lowercase() } + contains.sortedBy { it.name.lowercase() }).take(300)
     }
 
     // --- Reprise de lecture ------------------------------------------------------------------
