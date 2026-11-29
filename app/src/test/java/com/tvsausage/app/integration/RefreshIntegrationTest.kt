@@ -9,6 +9,7 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.MediaRepository
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.AppDatabase
+import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.epg.EpgRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -139,6 +141,37 @@ class RefreshIntegrationTest {
         playlists.refreshStale(playlistMaxAgeMs = 24 * 3_600_000L, epgMaxAgeMs = 12 * 3_600_000L)
         assertTrue("Playlist de plus de 24 h : retéléchargée", server.requests.any { it.endsWith("/list.m3u") })
         assertTrue(playlists.get(id)!!.lastRefresh >= fresh)
+    }
+
+    /** Favoris films / séries : groupe dédié, conservés après une actualisation de la playlist. */
+    @Test
+    fun mediaFavoritesSurviveRefresh() = runBlocking {
+        val id = playlists.addXtream("Test", server.base, "user", "pass")
+        val dune = media.vodItems(id, GroupKey.ALL).first().first { it.name == "Dune" }
+        val lupin = media.seriesItems(id, GroupKey.ALL).first().first { it.name == "Lupin" }
+
+        assertTrue(media.toggleFavorite(MediaKind.VOD, dune.id))
+        assertTrue(media.toggleFavorite(MediaKind.SERIES, lupin.id))
+        assertTrue(media.isFavorite(MediaKind.VOD, dune.id).first())
+        assertEquals(listOf("Dune"), media.vodItems(id, GroupKey.FAVORITES).first().map { it.name })
+        assertEquals(1, media.favoriteCount(id, MediaKind.SERIES).first())
+
+        // Après actualisation, les lignes sont recréées (nouveaux id) : les favoris restent.
+        playlists.refresh(id)
+        assertEquals(listOf("Dune"), media.vodItems(id, GroupKey.FAVORITES).first().map { it.name })
+        assertEquals(listOf("Lupin"), media.seriesItems(id, GroupKey.FAVORITES).first().map { it.name })
+
+        val newDune = media.vodItems(id, GroupKey.FAVORITES).first().first()
+        assertFalse(media.toggleFavorite(MediaKind.VOD, newDune.id))
+        assertTrue(media.vodItems(id, GroupKey.FAVORITES).first().isEmpty())
+    }
+
+    @Test
+    fun migratesVersion2To3() {
+        val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
+        helper.createDatabase("migration-test-3", 2).close()
+        val db = helper.runMigrationsAndValidate("migration-test-3", 3, true)
+        db.query("SELECT COUNT(*) FROM media_favorites").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
     @Test

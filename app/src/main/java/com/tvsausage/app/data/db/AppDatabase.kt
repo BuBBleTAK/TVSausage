@@ -10,11 +10,11 @@ import androidx.room.RoomDatabase
     entities = [
         PlaylistEntity::class, ChannelEntity::class, GroupEntity::class, FavoriteEntity::class,
         MediaGroupEntity::class, VodEntity::class, SeriesEntity::class, EpisodeEntity::class,
-        ProgrammeEntity::class, WatchProgressEntity::class,
+        ProgrammeEntity::class, WatchProgressEntity::class, MediaFavoriteEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
@@ -25,6 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun epgDao(): EpgDao
     abstract fun progressDao(): ProgressDao
     abstract fun mediaRefreshDao(): MediaRefreshDao
+    abstract fun mediaFavoriteDao(): MediaFavoriteDao
 
     companion object {
         fun create(context: Context): AppDatabase =

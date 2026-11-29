@@ -145,3 +145,16 @@ data class PosterItem(
     val rating: Double?,
     val year: Int?,
 )
+
+/**
+ * Film ou série favori. Comme pour les chaînes, il est rattaché à une clé stable
+ * (URL du film, identifiant de la série) et non à l'id de la ligne : il survit aux
+ * rafraîchissements de la playlist.
+ */
+@Entity(tableName = "media_favorites", primaryKeys = ["playlistId", "kind", "itemKey"])
+data class MediaFavoriteEntity(
+    val playlistId: Long,
+    val kind: String,
+    val itemKey: String,
+    val addedAt: Long,
+)

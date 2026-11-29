@@ -107,4 +107,6 @@
     <string name="back">Retour</string>
     <string name="channel_previous">Chaîne précédente</string>
     <string name="channel_next">Chaîne suivante</string>
+    <string name="favorite_added">Ajouté aux favoris</string>
+    <string name="favorite_removed">Retiré des favoris</string>
 </resources>

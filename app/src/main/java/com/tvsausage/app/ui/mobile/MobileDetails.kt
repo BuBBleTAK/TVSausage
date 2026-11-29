@@ -1,5 +1,8 @@
 package com.tvsausage.app.ui.mobile
 
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.border
+import com.tvsausage.app.ui.theme.NeonCyan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +79,7 @@ fun MobileMovieDetails(id: Long, onPlay: (startMs: Long) -> Unit, onBack: () -> 
     val vm: MovieDetailsViewModel = viewModel(key = "movie-$id") { MovieDetailsViewModel(container, id) }
     val movie by vm.movie.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
+    val favorite by vm.favorite.collectAsStateWithLifecycle()
     val m = movie ?: return MobileMessage(stringResource(R.string.loading))
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -106,9 +110,10 @@ fun MobileMovieDetails(id: Long, onPlay: (startMs: Long) -> Unit, onBack: () -> 
                         stringResource(R.string.play),
                         onClick = { onPlay(0) },
                         icon = Icons.Filled.PlayArrow,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
+                FavoriteIconButton(favorite, vm::toggleFavorite)
             }
         }
         item { PlotAndCredits(m.plot, m.director, m.cast) }
@@ -125,6 +130,7 @@ fun MobileSeriesDetails(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
     val progress by vm.progress.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val favorite by vm.favorite.collectAsStateWithLifecycle()
     val s = series ?: return MobileMessage(stringResource(R.string.loading))
 
     val seasons = remember(episodes) { episodes.orEmpty().map { it.season }.distinct().sorted() }
@@ -143,6 +149,15 @@ fun MobileSeriesDetails(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { DetailsHeader(s.backdrop ?: s.cover, onBack) }
         item { TitleBlock(poster = s.cover, title = s.name, meta = metaLine(s.year, null, s.rating, s.genre)) }
+        item {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                OutlinePillButton(
+                    stringResource(if (favorite) R.string.player_unfavorite else R.string.player_favorite),
+                    onClick = vm::toggleFavorite,
+                    icon = Icons.Filled.Star,
+                )
+            }
+        }
         item { PlotAndCredits(s.plot, s.director, s.cast) }
         when {
             episodes == null || (loading && episodes.isNullOrEmpty()) ->
@@ -297,5 +312,20 @@ private fun MobileEpisodeRow(episode: EpisodeEntity, progress: WatchProgressEnti
                 Text(it, style = MaterialTheme.typography.bodySmall, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+/** Étoile ronde : cyan quand l'élément est dans les favoris. */
+@Composable
+private fun FavoriteIconButton(favorite: Boolean, onToggle: () -> Unit) {
+    IconButton(
+        onClick = onToggle,
+        modifier = Modifier.border(1.5.dp, Sand.copy(alpha = 0.35f), CircleShape),
+    ) {
+        Icon(
+            Icons.Filled.Star,
+            contentDescription = stringResource(if (favorite) R.string.player_unfavorite else R.string.player_favorite),
+            tint = if (favorite) NeonCyan else Sand.copy(alpha = 0.6f),
+        )
     }
 }

@@ -154,6 +154,7 @@ class ScreenshotTest {
         capture("3-series")
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun movieDetails() {
         val id = runBlocking {
@@ -162,6 +163,12 @@ class ScreenshotTest {
         compose.setContent { TvSausageTheme { MovieDetailsScreen(id = id, onPlay = {}) } }
         settle(2500)
         capture("4-fiche-film")
+        // Favori à la télécommande : ▶ depuis Lecture puis OK.
+        focusable("Add to favorites")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(800)
+        compose.onNode(hasText("Remove favorite")).assertExists()
     }
 
     @Test
@@ -293,8 +300,8 @@ class ScreenshotTest {
         settle()
         focusable("All movies")
         settle(500)
-        // All movies → Continue watching → Recently added → Science-fiction
-        repeat(3) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
+        // All movies → Favorites → Continue watching → Recently added → Science-fiction
+        repeat(4) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
         compose.onNode(hasText("Science-fiction") and isFocused()).assertExists()
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(800)
@@ -312,8 +319,8 @@ class ScreenshotTest {
         settle()
         focusable("All movies")
         settle(500)
-        // All movies → … → Comédie (5e groupe)
-        repeat(4) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
+        // All movies → … → Comédie (6e groupe)
+        repeat(5) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
         val c = app.container
         val saved = c.playlists.lastGroupFor(com.tvsausage.app.data.db.MediaKind.VOD)
         assert(saved == "Comédie") { "Groupe enregistré : $saved" }

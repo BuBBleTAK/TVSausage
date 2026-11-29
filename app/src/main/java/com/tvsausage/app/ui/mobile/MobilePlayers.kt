@@ -127,7 +127,14 @@ fun MobileLivePlayer(playlistId: Long, channelId: Long, group: String, onExit: (
     LaunchedEffect(index) { if (index >= 0) { overlay = true; activity++ } }
     PauseWhenStopped(onStop = { vm.controller.pause() }, onRestart = { vm.controller.resume() })
     // Pas d'aperçu à entretenir sur téléphone : en quittant le lecteur, la lecture s'arrête.
-    DisposableEffect(Unit) { onDispose { vm.controller.stop() } }
+    DisposableEffect(Unit) {
+        // Image figée (décodeur matériel) : bascule automatique sur le décodeur logiciel.
+        vm.controller.stallWatchdog = true
+        onDispose {
+            vm.controller.stallWatchdog = false
+            vm.controller.stop()
+        }
+    }
     BackHandler(enabled = panel != null) { panel = null }
 
     val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }

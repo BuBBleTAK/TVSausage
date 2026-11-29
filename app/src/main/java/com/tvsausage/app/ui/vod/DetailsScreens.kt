@@ -1,5 +1,12 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
+import com.tvsausage.app.ui.theme.NeonCyan
+import com.tvsausage.app.data.db.MediaKind
+import androidx.compose.foundation.layout.size
 import com.tvsausage.app.ui.components.SunsetTitle
 import com.tvsausage.app.ui.components.PrimaryButton
 import com.tvsausage.app.ui.components.SecondaryButton
@@ -74,8 +81,16 @@ import kotlinx.coroutines.delay
 
 // --- ViewModels ---------------------------------------------------------------------------------
 
-class MovieDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
+class MovieDetailsViewModel(container: AppContainer, private val id: Long) : ViewModel() {
     private val media = container.media
+
+    /** Film / série dans les favoris. */
+    val favorite: StateFlow<Boolean> =
+        media.isFavorite(MediaKind.VOD, id).stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleFavorite() {
+        viewModelScope.launch { media.toggleFavorite(MediaKind.VOD, id) }
+    }
     val movie: StateFlow<VodEntity?> = media.movie(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -92,8 +107,16 @@ class MovieDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
     }
 }
 
-class SeriesDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
+class SeriesDetailsViewModel(container: AppContainer, private val id: Long) : ViewModel() {
     private val media = container.media
+
+    /** Film / série dans les favoris. */
+    val favorite: StateFlow<Boolean> =
+        media.isFavorite(MediaKind.SERIES, id).stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleFavorite() {
+        viewModelScope.launch { media.toggleFavorite(MediaKind.SERIES, id) }
+    }
     val series: StateFlow<SeriesEntity?> = media.series(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val episodes: StateFlow<List<EpisodeEntity>?> =
         media.episodes(id).map<List<EpisodeEntity>, List<EpisodeEntity>?> { it }
@@ -133,6 +156,7 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
     val movie by vm.movie.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val favorite by vm.favorite.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
 
     val m = movie ?: return CenteredMessage(stringResource(R.string.loading))
@@ -172,6 +196,7 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
                             Text(stringResource(R.string.play))
                         }
                     }
+                    FavoriteButton(favorite, vm::toggleFavorite)
                 }
             }
         }
@@ -188,6 +213,7 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
     val progress by vm.progress.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val favorite by vm.favorite.collectAsStateWithLifecycle()
 
     val s = series ?: return CenteredMessage(stringResource(R.string.loading))
     val seasons = remember(episodes) { episodes.orEmpty().map { it.season }.distinct().sorted() }
@@ -217,6 +243,7 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
                 MetaText(metaLine(s.year, null, s.rating, s.genre))
                 Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 7)
                 Credits(s.director, s.cast)
+                FavoriteButton(favorite, vm::toggleFavorite, Modifier.padding(top = 16.dp))
             }
             Spacer(Modifier.width(40.dp))
             Column(Modifier.weight(1f)) {
@@ -365,4 +392,19 @@ private fun EpisodeRow(episode: EpisodeEntity, progress: WatchProgressEntity?, o
             }
         },
     )
+}
+
+/** « Ajouter aux favoris » / « Retirer des favoris », avec une étoile. */
+@Composable
+private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    SecondaryButton(onClick = onToggle, modifier = modifier) {
+        Icon(
+            Icons.Filled.Star,
+            contentDescription = null,
+            tint = if (favorite) NeonCyan else LocalContentColor.current,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(if (favorite) R.string.player_unfavorite else R.string.player_favorite))
+    }
 }

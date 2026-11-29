@@ -1,5 +1,6 @@
 package com.tvsausage.app.ui.mobile
 
+import com.tvsausage.app.ui.components.showFavoriteToast
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -238,6 +239,7 @@ private fun MobileLiveTab(
     val selectedGroup by vm.selectedGroup.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     // Pas d'aperçu sur téléphone : au retour du lecteur, la lecture s'arrête.
     LaunchedEffect(Unit) { vm.stopPreview() }
 
@@ -282,7 +284,10 @@ private fun MobileLiveTab(
                                 vm.lastPlayedChannelId = channel.id
                                 onPlay(playlistId, channel.id, selectedGroup)
                             },
-                            onLongClick = { vm.toggleFavorite(channel) },
+                            onLongClick = {
+                                vm.toggleFavorite(channel)
+                                showFavoriteToast(context, !channel.favorite)
+                            },
                         )
                     }
                 }
@@ -397,12 +402,15 @@ private fun MobileMediaTab(vm: MediaViewModel, onOpen: (Long) -> Unit) {
     val allLabel = stringResource(if (vm.kind == MediaKind.VOD) R.string.group_all_movies else R.string.group_all_series)
     val recentLabel = stringResource(R.string.group_recent)
     val continueLabel = stringResource(R.string.group_continue)
+    val favLabel = stringResource(R.string.group_favorites)
     val otherLabel = stringResource(R.string.group_uncategorized)
+    val context = LocalContext.current
     val entries = groups.map { g ->
         val label = when (g.key) {
             GroupKey.ALL -> allLabel
             GroupKey.RECENT -> recentLabel
             GroupKey.CONTINUE -> continueLabel
+            GroupKey.FAVORITES -> favLabel
             else -> g.name?.ifEmpty { null } ?: otherLabel
         }
         ChipEntry(g.key, label, g.count)
@@ -426,7 +434,12 @@ private fun MobileMediaTab(vm: MediaViewModel, onOpen: (Long) -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(list, key = { it.id }) { item ->
-                        MobilePoster(item, onClick = { vm.onOpen(item.id); onOpen(item.id) })
+                        MobilePoster(
+                            item,
+                            onClick = { vm.onOpen(item.id); onOpen(item.id) },
+                            // Appui long : favori.
+                            onLongClick = { vm.toggleFavorite(item.id) { added -> showFavoriteToast(context, added) } },
+                        )
                     }
                 }
             }

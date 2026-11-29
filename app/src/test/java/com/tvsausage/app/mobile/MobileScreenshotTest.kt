@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ApplicationProvider
 import com.tvsausage.app.TvSausageApp
 import com.tvsausage.app.data.GroupKey
@@ -157,6 +158,20 @@ class MobileScreenshotTest {
         assert(opened > 0) { "Aucune fiche ouverte" }
     }
 
+    /** Appui long sur une affiche : le film rejoint le groupe « Favorites ». */
+    @Test
+    fun longPressAddsMovieToFavorites() {
+        home(1)
+        settle(2000)
+        compose.onAllNodes(hasText("Dune")).onFirst().performTouchInput { longClick() }
+        settle(800)
+        compose.onNode(hasText("Favorites  1")).performClick()
+        settle(800)
+        compose.onAllNodes(hasText("Dune")).onFirst().assertIsDisplayed()
+        compose.onNode(hasText("Matrix")).assertDoesNotExist()
+        capture("m12-films-favoris")
+    }
+
     @Test
     fun seriesTab() {
         home(2)
@@ -185,6 +200,9 @@ class MobileScreenshotTest {
         compose.onNode(hasText("Play")).performClick()
         settle(300)
         assertEquals(0L, start)
+        compose.onNode(hasContentDescription("Add to favorites")).performClick()
+        settle(500)
+        compose.onNode(hasContentDescription("Remove favorite")).assertExists()
     }
 
     @Test

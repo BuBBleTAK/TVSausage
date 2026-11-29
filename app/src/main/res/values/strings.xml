@@ -108,4 +108,6 @@
     <string name="back">Back</string>
     <string name="channel_previous">Previous channel</string>
     <string name="channel_next">Next channel</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_removed">Removed from favorites</string>
 </resources>

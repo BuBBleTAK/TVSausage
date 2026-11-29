@@ -142,6 +142,7 @@ class PlaylistRepository(
 
     suspend fun delete(id: Long) {
         channelDao.deleteFavorites(id)
+        db.mediaFavoriteDao().deleteAll(id)
         playlistDao.delete(id)
         if (_activePlaylistId.value == id) {
             setActive(playlistDao.getAll().firstOrNull()?.id ?: NO_PLAYLIST)
