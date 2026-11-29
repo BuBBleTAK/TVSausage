@@ -50,6 +50,8 @@ fun TvTextField(
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Uri,
     imeAction: ImeAction = ImeAction.Next,
+    /** Touche d'action du clavier (Rechercher, OK…) ; par défaut, passe au champ suivant. */
+    onImeAction: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -68,8 +70,10 @@ fun TvTextField(
                 autoCorrectEnabled = false,
             ),
             keyboardActions = KeyboardActions(
-                onNext = { focusManager.moveFocus(FocusDirection.Down) },
-                onDone = { focusManager.moveFocus(FocusDirection.Down) },
+                onNext = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
+                onDone = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
+                onSearch = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
+                onGo = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
             ),
             modifier = Modifier
                 .padding(top = 6.dp)

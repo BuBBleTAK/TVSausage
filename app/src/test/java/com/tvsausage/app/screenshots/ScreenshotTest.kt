@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import com.tvsausage.app.ui.vod.SearchScreen
 import androidx.compose.ui.test.isFocused
@@ -397,6 +398,11 @@ class ScreenshotTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("asterix")
         settle(1200)
         compose.onAllNodes(hasText("Astérix : Mission Cléopâtre")).onFirst().assertExists()
+        // Touche « Rechercher » (loupe) du clavier : la sélection passe sur le premier résultat.
+        compose.onNode(hasSetTextAction()).performTextReplacement("dune")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        settle(800)
+        compose.onNode(hasText("Dune") and isFocused()).assertExists()
     }
 
     @OptIn(ExperimentalTestApi::class)

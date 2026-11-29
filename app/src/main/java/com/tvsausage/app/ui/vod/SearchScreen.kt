@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +54,21 @@ fun SearchScreen(kind: String, onOpen: (id: Long) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<PosterItem>?>(null) }
     val fieldFocus = remember { FocusRequester() }
+    val firstResult = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+
+    // Touche « Rechercher » du clavier : recherche immédiate, clavier fermé, sélection sur le
+    // premier résultat (sinon le clavier reste par-dessus et il faut faire Retour).
+    fun submit() {
+        scope.launch {
+            if (query.isNotBlank()) {
+                results = container.media.search(kind, container.playlists.activePlaylistId.value, query)
+            }
+            keyboard?.hide()
+            if (!results.isNullOrEmpty()) firstResult.requestFocusSoon()
+        }
+    }
 
     LaunchedEffect(Unit) { fieldFocus.requestFocusSoon() }
     // Recherche lancée quand on arrête de taper (300 ms).
@@ -75,6 +93,7 @@ fun SearchScreen(kind: String, onOpen: (id: Long) -> Unit) {
             label = stringResource(R.string.search_hint),
             keyboardType = KeyboardType.Text,
             imeAction = ImeAction.Search,
+            onImeAction = ::submit,
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth(0.6f).focusRequester(fieldFocus),
         )
         val list = results
@@ -95,8 +114,12 @@ fun SearchScreen(kind: String, onOpen: (id: Long) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(list, key = { it.id }) { item ->
-                        PosterCard(item = item, onClick = { onOpen(item.id) })
+                    itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
+                        PosterCard(
+                            item = item,
+                            onClick = { onOpen(item.id) },
+                            modifier = if (index == 0) Modifier.focusRequester(firstResult) else Modifier,
+                        )
                     }
                 }
             }
