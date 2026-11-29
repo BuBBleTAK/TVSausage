@@ -123,12 +123,14 @@ fun TrackPanel(
                     ) { player.selectTrack(trackType, option); selectionVersion++; onClose() }
                 }
                 if (options.isEmpty() && !isText) {
+                    // Ligne sélectionnable même sans piste : la sélection ne doit jamais se perdre
+                    // (sinon plus aucune touche de la télécommande n'a d'effet).
                     item {
-                        Text(
-                            stringResource(R.string.player_no_tracks),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp),
+                        TrackRow(
+                            label = stringResource(R.string.player_no_tracks),
+                            selected = false,
+                            modifier = Modifier.focusRequester(first),
+                            onClick = onClose,
                         )
                     }
                 }
