@@ -555,9 +555,13 @@ private fun ChannelPreviewPanel(
     }
 }
 
+/** Désactivable pour les captures d'écran de test (Robolectric ne sait pas dessiner une TextureView). */
+internal var pipVideoEnabled = true
+
 /** Vidéo d'incrustation : TextureView, pour s'afficher au-dessus de la vidéo plein écran. */
 @Composable
 private fun PipVideo(vm: PlayerViewModel, modifier: Modifier) {
+    if (!pipVideoEnabled) return
     val pipExo = vm.pip.exoPlayer
     DisposableEffect(pipExo) {
         val listener = object : Player.Listener {

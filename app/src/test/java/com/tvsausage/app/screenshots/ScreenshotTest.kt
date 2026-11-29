@@ -391,6 +391,7 @@ class ScreenshotTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun liveChannelListWithPreview() {
+        com.tvsausage.app.ui.player.pipVideoEnabled = false
         val tf1 = runBlocking {
             app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
         }
