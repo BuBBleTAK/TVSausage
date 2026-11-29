@@ -2,7 +2,6 @@ package com.tvsausage.app.ui.components
 
 import android.content.Context
 import androidx.annotation.OptIn
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -96,7 +95,6 @@ fun TrackPanel(
     val textOff = remember(tracksVersion, selectionVersion) { isText && (player.isTextDisabled() || options.none { it.selected }) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocusSoon() }
-    BackHandler(onBack = onClose)
 
     OverlayPanel(modifier, AndroidKeyEvent.KEYCODE_DPAD_LEFT, onClose) {
         Column {

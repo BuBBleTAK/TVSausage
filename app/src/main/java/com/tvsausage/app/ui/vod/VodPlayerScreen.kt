@@ -214,7 +214,7 @@ private fun formatTime(ms: Long): String {
 }
 
 @Composable
-fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
+fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long, onExit: () -> Unit = {}) {
     val app = LocalContext.current.applicationContext as Application
     val context = LocalContext.current
     val vm: VodPlayerViewModel = viewModel { VodPlayerViewModel(app, kind, id, episodeId, startMs) }
@@ -272,13 +272,28 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    BackHandler(enabled = controlsVisible) { controlsVisible = false }
+    // Un seul appui sur Retour : ferme le panneau ou la barre, sinon quitte le lecteur.
+    fun onBack() {
+        when {
+            trackPanel != null -> { trackPanel = null; controlsVisible = false }
+            controlsVisible -> controlsVisible = false
+            else -> onExit()
+        }
+    }
+    // Filet de sécurité si Retour arrive par un autre chemin (geste, etc.).
+    BackHandler { onBack() }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
+                // Retour capté ici, avant le système de focus de Compose : sinon le premier appui
+                // ne sert qu'à « sortir » la sélection d'un groupe de boutons et il en faut deux.
+                if (event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_BACK) {
+                    if (event.type == KeyEventType.KeyUp) onBack()
+                    return@onPreviewKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
                 val code = event.key.nativeKeyCode

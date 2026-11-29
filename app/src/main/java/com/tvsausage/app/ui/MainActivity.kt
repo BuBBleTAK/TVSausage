@@ -107,6 +107,7 @@ private fun AppNavigation() {
                 id = args.getLong("id"),
                 episodeId = args.getLong("episode"),
                 startMs = args.getLong("start"),
+                onExit = { nav.popBackStack() },
             )
         }
         composable(Routes.ADD_PLAYLIST) {

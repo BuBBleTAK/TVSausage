@@ -139,13 +139,16 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    BackHandler {
+    // Un seul appui sur Retour : ferme ce qui est ouvert, sinon quitte le lecteur.
+    fun onBack() {
         when {
             overlay != Overlay.NONE -> { overlay = Overlay.NONE; bannerVisible = false }
             bannerVisible -> bannerVisible = false
             else -> onExit()
         }
     }
+    // Filet de sécurité si Retour arrive par un autre chemin (geste, etc.).
+    BackHandler { onBack() }
 
     Box(
         Modifier
@@ -153,6 +156,12 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
             .background(Color.Black)
             // onPreviewKeyEvent : vu avant les enfants, donc fiable même si le focus est ailleurs dans l'écran.
             .onPreviewKeyEvent { event ->
+                // Retour capté ici, avant le système de focus de Compose : sinon le premier appui
+                // ne sert qu'à « sortir » la sélection d'un groupe de boutons et il en faut deux.
+                if (event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_BACK) {
+                    if (event.type == KeyEventType.KeyUp) onBack()
+                    return@onPreviewKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 activity++
                 val code = event.key.nativeKeyCode

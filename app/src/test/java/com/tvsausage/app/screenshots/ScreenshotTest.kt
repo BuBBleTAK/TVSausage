@@ -266,8 +266,8 @@ class ScreenshotTest {
         val texts = compose.onAllNodes(SemanticsMatcher("texte") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) })
             .fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }
         assert(texts.any { it.contains("Off") }) { "Textes affichés après « Subtitles » : $texts" }
-        // Un seul Retour : le panneau ET la barre se ferment, on revient à la vidéo.
-        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        // Un seul Retour (vraie touche, comme la télécommande) : panneau ET barre se ferment.
+        compose.onRoot().performKeyInput { pressKey(Key.Back) }
         settle(800)
         compose.onNode(hasText("Off")).assertDoesNotExist()
         compose.onNode(hasText("Subtitles")).assertDoesNotExist()
@@ -378,5 +378,72 @@ class ScreenshotTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("asterix")
         settle(1200)
         compose.onAllNodes(hasText("Astérix : Mission Cléopâtre")).onFirst().assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun backKey() {
+        compose.onRoot().performKeyInput { pressKey(Key.Back) }
+        settle(600)
+    }
+
+    /** TV : barre (▶), liste des chaînes (◀), panneau Audio — un seul Retour ferme chacun. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveSingleBackClosesEverything() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        var exited = false
+        compose.setContent {
+            TvSausageTheme {
+                PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = { exited = true })
+            }
+        }
+        settle(1500)
+        backKey() // masque le bandeau d'arrivée
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // barre de commandes
+        settle(600)
+        compose.onNode(hasText("Channels")).assertExists()
+        backKey()
+        compose.onNode(hasText("Channels")).assertDoesNotExist()
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) } // liste des chaînes
+        settle(600)
+        compose.onNode(hasText("France 2")).assertExists()
+        backKey()
+        compose.onNode(hasText("France 2")).assertDoesNotExist()
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        settle(600)
+        focusable("Audio")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // panneau Audio
+        settle(600)
+        compose.onNode(hasText("No other track available")).assertExists()
+        backKey()
+        compose.onNode(hasText("No other track available")).assertDoesNotExist()
+        compose.onNode(hasText("Channels")).assertDoesNotExist()
+        assert(!exited) { "Le lecteur ne doit pas se fermer en fermant un panneau" }
+
+        backKey() // rien d'ouvert : on quitte le lecteur
+        assert(exited) { "Retour sur la vidéo seule doit quitter le lecteur" }
+    }
+
+    /** Films : un Retour sur la vidéo seule quitte le lecteur. */
+    @Test
+    fun movieBackExitsPlayer() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        var exited = false
+        compose.setContent {
+            TvSausageTheme {
+                VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0, onExit = { exited = true })
+            }
+        }
+        settle(1500)
+        backKey()
+        assert(exited) { "Retour sur la vidéo seule doit quitter le lecteur" }
     }
 }
