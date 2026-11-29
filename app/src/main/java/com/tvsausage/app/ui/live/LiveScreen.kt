@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -75,6 +76,7 @@ import com.tvsausage.app.ui.components.ChannelLogo
 import com.tvsausage.app.ui.components.CompactRow
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveScreen(
@@ -153,6 +155,9 @@ private fun ChannelBrowser(
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
     val groupsState = rememberGroupsState(groupsFocus)
+    // OK sur un groupe : la sélection passe sur la première chaîne.
+    val firstItemFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     // Retour du plein écran → on se recale (avant de composer la liste, pour le focus) ;
     // sortie de l'écran TV → on coupe l'aperçu.
@@ -193,6 +198,7 @@ private fun ChannelBrowser(
             selectedKey = selectedGroup,
             onSelect = vm::selectGroup,
             state = groupsState,
+            onConfirm = { scope.launch { firstItemFocus.requestFocusSoon() } },
         )
         Column(Modifier.weight(1f).fillMaxHeight()) {
             // En haut : programme de la chaîne survolée à gauche, aperçu vidéo à droite.
@@ -235,6 +241,7 @@ private fun ChannelBrowser(
                             if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
                         },
                         groupsState = groupsState,
+                        firstItemFocus = firstItemFocus,
                     )
                 }
             }
@@ -356,6 +363,7 @@ private fun ChannelList(
     onToggleFavorite: (ChannelItem) -> Unit,
     onClick: (ChannelItem) -> Unit,
     groupsState: GroupsState,
+    firstItemFocus: FocusRequester,
 ) {
     val listState = rememberLazyListState()
     val restoreIndex = remember(groupKey) {
@@ -386,6 +394,7 @@ private fun ChannelList(
                 onClick = { onClick(channel) },
                 onLongClick = { onToggleFavorite(channel) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     // ◀ depuis une chaîne : retour dans les groupes (qui se redéploient).
                     .leftOpensGroups(groupsState)
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },

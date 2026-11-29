@@ -69,8 +69,25 @@ class PlaylistRepository(
 
     suspend fun get(id: Long): PlaylistEntity? = playlistDao.get(id)
 
+    /** Dernier groupe ouvert dans Films ([MediaKind.VOD]) ou Séries, conservé après fermeture de l'app. */
+    fun lastGroupFor(section: String): String =
+        prefs.getString("$KEY_LAST_GROUP.$section", GroupKey.ALL) ?: GroupKey.ALL
+
+    fun saveLastGroup(section: String, key: String) = prefs.edit { putString("$KEY_LAST_GROUP.$section", key) }
+
+    /** Dernière section ouverte (TV, Films, Séries, Paramètres). */
+    var lastSection: Int
+        get() = prefs.getInt(KEY_LAST_SECTION, 0)
+        set(value) = prefs.edit { putInt(KEY_LAST_SECTION, value) }
+
     fun setActive(id: Long) {
-        prefs.edit { putLong(KEY_ACTIVE, id); putString(KEY_LAST_GROUP, GroupKey.ALL) }
+        prefs.edit {
+            putLong(KEY_ACTIVE, id)
+            // Nouvelle playlist : ses groupes sont différents, on repart de « Tout ».
+            putString(KEY_LAST_GROUP, GroupKey.ALL)
+            putString("$KEY_LAST_GROUP.VOD", GroupKey.ALL)
+            putString("$KEY_LAST_GROUP.SERIES", GroupKey.ALL)
+        }
         _activePlaylistId.value = id
     }
 
@@ -426,6 +443,7 @@ class PlaylistRepository(
         private const val TAG = "PlaylistRepository"
         private const val KEY_ACTIVE = "active_playlist"
         private const val KEY_LAST_GROUP = "last_group"
+        private const val KEY_LAST_SECTION = "last_section"
         private const val BATCH_SIZE = 1000
         const val DEMO_NAME = "iptv-org France"
         const val DEMO_URL = "https://iptv-org.github.io/iptv/countries/fr.m3u"

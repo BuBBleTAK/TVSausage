@@ -2,6 +2,17 @@ package com.tvsausage.app.ui.components
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +52,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.TrackSelectionDialogBuilder
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
@@ -68,19 +78,75 @@ suspend fun FocusRequester.requestFocusSoon() {
 }
 
 /**
- * Choix de la piste audio ou des sous-titres avec les fenêtres standard de Media3
- * (noms de langue, « Aucun » pour couper les sous-titres).
+ * Panneau de choix de la piste audio ou des sous-titres, dans le style de l'app :
+ * lignes compactes, coche sur la piste active, « Désactivés » pour les sous-titres.
+ * ◀ ou Retour pour fermer.
  */
-@OptIn(UnstableApi::class)
-fun showTrackDialog(context: Context, player: TvPlayer, trackType: Int) {
-    val title = context.getString(
-        if (trackType == C.TRACK_TYPE_AUDIO) R.string.player_audio else R.string.player_subtitles,
-    )
-    TrackSelectionDialogBuilder(context, title, player.exoPlayer, trackType)
-        .setShowDisableOption(trackType == C.TRACK_TYPE_TEXT)
-        .setAllowAdaptiveSelections(false)
-        .build()
-        .show()
+@Composable
+fun TrackPanel(
+    player: TvPlayer,
+    trackType: Int,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tracksVersion by player.tracksVersion.collectAsStateWithLifecycle()
+    var selectionVersion by remember { mutableIntStateOf(0) }
+    val options = remember(tracksVersion, selectionVersion, trackType) { player.tracks(trackType) }
+    val isText = trackType == C.TRACK_TYPE_TEXT
+    val textOff = remember(tracksVersion, selectionVersion) { isText && (player.isTextDisabled() || options.none { it.selected }) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestFocusSoon() }
+    BackHandler(onBack = onClose)
+
+    OverlayPanel(modifier, AndroidKeyEvent.KEYCODE_DPAD_LEFT, onClose) {
+        Column {
+            Text(
+                stringResource(if (isText) R.string.player_subtitles else R.string.player_audio),
+                style = MaterialTheme.typography.titleLarge,
+                color = Brand,
+                modifier = Modifier.padding(start = 10.dp, bottom = 12.dp),
+            )
+            val trackFallback = stringResource(R.string.player_track_default)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (isText) {
+                    item {
+                        TrackRow(
+                            label = stringResource(R.string.player_tracks_none),
+                            selected = textOff,
+                            modifier = Modifier.focusRequester(first),
+                        ) { player.selectTrack(trackType, null); selectionVersion++; onClose() }
+                    }
+                }
+                itemsIndexed(options) { i, option ->
+                    TrackRow(
+                        label = option.displayName.ifBlank { trackFallback.format(i + 1) },
+                        selected = option.selected && !textOff,
+                        modifier = if (!isText && i == 0) Modifier.focusRequester(first) else Modifier,
+                    ) { player.selectTrack(trackType, option); selectionVersion++; onClose() }
+                }
+                if (options.isEmpty() && !isText) {
+                    item {
+                        Text(
+                            stringResource(R.string.player_no_tracks),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    CompactRow(onClick = onClick, modifier = modifier, selected = selected, height = 40.dp) {
+        Box(Modifier.width(26.dp)) {
+            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Brand, modifier = Modifier.size(18.dp))
+        }
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /** Bouton compact de barre de lecture : icône et/ou libellé. */

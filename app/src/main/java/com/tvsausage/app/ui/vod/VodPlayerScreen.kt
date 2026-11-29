@@ -72,7 +72,7 @@ import com.tvsausage.app.ui.components.ControlButton
 import com.tvsausage.app.ui.components.ControlRow
 import com.tvsausage.app.ui.components.PauseIcon
 import com.tvsausage.app.ui.components.SeekBar
-import com.tvsausage.app.ui.components.showTrackDialog
+import com.tvsausage.app.ui.components.TrackPanel
 import com.tvsausage.app.ui.components.ProgressLine
 import com.tvsausage.app.ui.components.requestFocusSoon
 import kotlinx.coroutines.delay
@@ -224,6 +224,8 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
     val hasNext by vm.hasNext.collectAsStateWithLifecycle()
 
     var controlsVisible by remember { mutableStateOf(false) }
+    // Panneau audio / sous-titres ouvert (type de piste), ou null.
+    var trackPanel by remember { mutableStateOf<Int?>(null) }
     var activity by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -251,14 +253,14 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
         if (seekLabel != null) { delay(1_500); seekLabel = null }
     }
     // Masquage automatique après 5 s sans touche, si la lecture est en cours.
-    LaunchedEffect(activity, isPlaying, controlsVisible) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(activity, isPlaying, controlsVisible, trackPanel) {
+        if (controlsVisible && isPlaying && trackPanel == null) {
             delay(5_000)
             controlsVisible = false
         }
     }
-    LaunchedEffect(controlsVisible) {
-        if (!controlsVisible) rootFocus.requestFocusSoon()
+    LaunchedEffect(controlsVisible, trackPanel) {
+        if (!controlsVisible && trackPanel == null) rootFocus.requestFocusSoon()
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -285,7 +287,7 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                     AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seek(10_000); return@onPreviewKeyEvent true }
                 }
                 // Barre ouverte : les touches pilotent la barre de progression et les boutons.
-                if (controlsVisible) return@onPreviewKeyEvent false
+                if (controlsVisible || trackPanel != null) return@onPreviewKeyEvent false
                 when (code) {
                     // ◀▶ : recul / avance de 10 s, sans ouvrir la barre.
                     AndroidKeyEvent.KEYCODE_DPAD_LEFT -> { seek(-10_000); true }
@@ -345,7 +347,7 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
             }
         }
 
-        if (controlsVisible) {
+        if (controlsVisible && trackPanel == null) {
             VodControls(
                 title = title,
                 position = position,
@@ -354,10 +356,19 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                 hasNext = hasNext,
                 onSeekBy = { delta -> vm.seekBy(delta); position = vm.positionMs; activity++ },
                 onPlayPause = { vm.togglePause(); activity++ },
-                onAudio = { showTrackDialog(context, vm.player, C.TRACK_TYPE_AUDIO) },
-                onSubtitles = { showTrackDialog(context, vm.player, C.TRACK_TYPE_TEXT) },
+                onAudio = { trackPanel = C.TRACK_TYPE_AUDIO },
+                onSubtitles = { trackPanel = C.TRACK_TYPE_TEXT },
                 onNext = { vm.next(); activity++ },
                 modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        trackPanel?.let { type ->
+            TrackPanel(
+                player = vm.player,
+                trackType = type,
+                onClose = { trackPanel = null; controlsVisible = true; activity++ },
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
     }

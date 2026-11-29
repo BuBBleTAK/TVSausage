@@ -97,4 +97,5 @@
     <string name="vod_hint">◀▶ se déplacer dans la barre de progression · ▼ boutons · Retour pour fermer</string>
     <string name="group_all_movies">Tous les films</string>
     <string name="group_all_series">Toutes les séries</string>
+    <string name="player_no_tracks">Aucune autre piste disponible</string>
 </resources>

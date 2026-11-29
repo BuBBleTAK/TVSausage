@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +77,9 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
     val focused by vm.focused.collectAsStateWithLifecycle()
     val focusedId by vm.focusedId.collectAsStateWithLifecycle()
     val groupsState = rememberGroupsState(groupsFocus)
+    // OK sur un groupe : la sélection passe sur la première affiche.
+    val firstItemFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         CenteredMessage(stringResource(R.string.welcome_text))
@@ -106,6 +111,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
             selectedKey = selected,
             onSelect = vm::selectGroup,
             state = groupsState,
+            onConfirm = { scope.launch { firstItemFocus.requestFocusSoon() } },
         )
         Box(Modifier.weight(1f).fillMaxHeight()) {
             HeroBackdrop(focused?.backdrop ?: focused?.poster)
@@ -137,6 +143,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
                         onFocused = vm::onFocused,
                         onOpen = { id -> vm.onOpen(id); onOpen(id) },
                         groupsState = groupsState,
+                        firstItemFocus = firstItemFocus,
                     )
                 }
             }
@@ -236,6 +243,7 @@ private fun PosterGrid(
     onFocused: (Long) -> Unit,
     onOpen: (Long) -> Unit,
     groupsState: GroupsState,
+    firstItemFocus: FocusRequester,
 ) {
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
@@ -267,6 +275,7 @@ private fun PosterGrid(
                 item = item,
                 onClick = { onOpen(item.id) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     .leftOpensGroups(groupsState, enabled = index % columns == 0)
                     .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
             )

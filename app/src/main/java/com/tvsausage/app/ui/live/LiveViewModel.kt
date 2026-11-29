@@ -110,6 +110,12 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
+        // Groupe mémorisé disparu (playlist mise à jour) : retour sur « Toutes les chaînes ».
+        viewModelScope.launch {
+            groups.collect { list ->
+                if (list.isNotEmpty() && list.none { it.key == _selectedGroup.value }) selectGroup(GroupKey.ALL)
+            }
+        }
         // Changement de playlist active : on revient sur « Toutes les chaînes ».
         viewModelScope.launch {
             var previous = repo.activePlaylistId.value

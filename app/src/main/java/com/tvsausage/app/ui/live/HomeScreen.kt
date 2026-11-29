@@ -63,7 +63,7 @@ fun HomeScreen(
     onAddPlaylist: () -> Unit,
     onOpenMovie: (id: Long) -> Unit,
     onOpenSeries: (id: Long) -> Unit,
-    initialTab: Int = 0,
+    initialTab: Int? = null,
 ) {
     val container = LocalContext.current.appContainer
     val liveVm: LiveViewModel = viewModel { LiveViewModel(container) }
@@ -74,7 +74,7 @@ fun HomeScreen(
     val refreshFailed by liveVm.refreshFailed.collectAsStateWithLifecycle()
     val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
 
-    var sectionIndex by rememberSaveable { mutableIntStateOf(initialTab) }
+    var sectionIndex by rememberSaveable { mutableIntStateOf(initialTab ?: container.playlists.lastSection) }
     val section = Section.entries[sectionIndex]
     var drawerHasFocus by remember { mutableStateOf(false) }
     // Incrémenté quand on choisit une section dans le rail : le focus part alors dans ses groupes.
@@ -110,6 +110,7 @@ fun HomeScreen(
                 )
                 fun pick(target: Section) {
                     sectionIndex = target.ordinal
+                    container.playlists.lastSection = target.ordinal
                     sectionPicked++
                 }
                 RailItem(

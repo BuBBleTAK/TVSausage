@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +62,7 @@ fun GroupsColumn(
     selectedKey: String,
     onSelect: (String) -> Unit,
     state: GroupsState,
+    onConfirm: () -> Unit = {},
     modifier: Modifier = Modifier,
     width: Dp = 230.dp,
 ) {
@@ -71,6 +73,10 @@ fun GroupsColumn(
     val selectedIndex = groups.indexOfFirst { it.key == selectedKey }
     state.selectedIndex = selectedIndex
     val listState = state.listState
+    // Au premier affichage, on fait défiler jusqu'au groupe mémorisé (il doit être composé pour recevoir le focus).
+    LaunchedEffect(groups.isNotEmpty()) {
+        if (selectedIndex > 0) listState.scrollToItem((selectedIndex - 3).coerceAtLeast(0))
+    }
     Box(
         modifier
             .width(animatedWidth)
@@ -97,7 +103,8 @@ fun GroupsColumn(
             items(groups, key = { it.key }) { group ->
                 CompactRow(
                     selected = group.key == selectedKey,
-                    onClick = { onSelect(group.key) },
+                    // OK sur un groupe : on entre dans son contenu (comme ▶).
+                    onClick = { onSelect(group.key); onConfirm() },
                     modifier = (if (group.key == selectedKey) Modifier.focusRequester(selectedRow) else Modifier)
                         .onFocusChanged { if (it.isFocused) onSelect(group.key) },
                     height = 34.dp,

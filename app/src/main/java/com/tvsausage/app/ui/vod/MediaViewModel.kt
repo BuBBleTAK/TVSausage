@@ -44,7 +44,7 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
 
     val playlistId: StateFlow<Long> = playlists.activePlaylistId
 
-    private val _selectedGroup = MutableStateFlow(GroupKey.ALL)
+    private val _selectedGroup = MutableStateFlow(playlists.lastGroupFor(kind))
     val selectedGroup: StateFlow<String> = _selectedGroup
 
     private val _focusedId = MutableStateFlow<Long?>(null)
@@ -125,10 +125,18 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
             var previous = playlistId.value
             playlistId.collect { if (it != previous) { previous = it; _selectedGroup.value = GroupKey.ALL } }
         }
+        // Groupe mémorisé disparu (playlist mise à jour) : retour sur « Tout ».
+        viewModelScope.launch {
+            groups.collect { list ->
+                if (list.isNotEmpty() && list.none { it.key == _selectedGroup.value }) selectGroup(GroupKey.ALL)
+            }
+        }
     }
 
     fun selectGroup(key: String) {
+        if (_selectedGroup.value == key) return
         _selectedGroup.value = key
+        playlists.saveLastGroup(kind, key)
     }
 
     /**

@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.tvsausage.app.BuildConfig
 import okhttp3.OkHttpClient
@@ -31,6 +32,8 @@ data class TrackOption(
     val selected: Boolean,
     val group: Tracks.Group?,
     val trackIndex: Int,
+    /** Nom lisible : « Français · Stéréo », « Anglais · 5.1 », « Français (SDH) »… */
+    val displayName: String = listOfNotNull(label, language).distinct().joinToString(" · "),
 )
 
 /**
@@ -39,6 +42,8 @@ data class TrackOption(
  */
 @OptIn(UnstableApi::class)
 class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean = true) {
+
+    private val trackNames = DefaultTrackNameProvider(context.resources)
 
     /** URL en cours, pour ne pas relancer un flux déjà lu (aperçu → plein écran). */
     var currentUrl: String? = null
@@ -160,6 +165,7 @@ class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean =
                     selected = group.isTrackSelected(i),
                     group = group,
                     trackIndex = i,
+                    displayName = trackNames.getTrackName(format),
                 )
             }
         }

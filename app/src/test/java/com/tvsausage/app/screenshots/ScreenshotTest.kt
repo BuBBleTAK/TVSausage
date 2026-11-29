@@ -224,5 +224,42 @@ class ScreenshotTest {
         settle(1000)
         compose.onNode(hasText("Subtitles")).assertExists()
         capture("7-lecteur-film")
+        // Panneau sous-titres dans le style de l'app (et non plus la fenêtre Android).
+        compose.onAllNodes(hasText("Subtitles") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .onFirst()
+            .performClick()
+        settle(800)
+        compose.onNode(hasText("Off")).assertExists()
+        capture("8-panneau-sous-titres")
+    }
+
+    /** OK sur un groupe : la sélection passe sur la première affiche du groupe. */
+    @Test
+    fun okOnGroupEntersContent() {
+        home(1)
+        settle()
+        focusable("Science-fiction")
+        settle(800)
+        compose.onAllNodes(hasText("Science-fiction") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
+            .onFirst()
+            .performClick()
+        settle(800)
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Inception" in it }) { "Focus après OK : $focusedTexts" }
+    }
+
+    /** Le groupe choisi est mémorisé : un écran recréé (redémarrage de l'app) le retrouve. */
+    @Test
+    fun lastGroupIsRemembered() {
+        home(1)
+        settle()
+        focusable("Comédie")
+        settle(800)
+        val c = app.container
+        assert(c.playlists.lastGroupFor(com.tvsausage.app.data.db.MediaKind.VOD) == "Comédie")
+        val fresh = com.tvsausage.app.ui.vod.MediaViewModel(c, com.tvsausage.app.data.db.MediaKind.VOD)
+        assert(fresh.selectedGroup.value == "Comédie") { "Groupe au redémarrage : ${fresh.selectedGroup.value}" }
     }
 }

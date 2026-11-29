@@ -98,4 +98,5 @@
     <string name="vod_hint">◀▶ move along the progress bar · ▼ buttons · Back closes</string>
     <string name="group_all_movies">All movies</string>
     <string name="group_all_series">All series</string>
+    <string name="player_no_tracks">No other track available</string>
 </resources>

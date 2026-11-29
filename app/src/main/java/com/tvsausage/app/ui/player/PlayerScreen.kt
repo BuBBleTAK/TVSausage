@@ -77,13 +77,13 @@ import com.tvsausage.app.ui.components.ControlRow
 import com.tvsausage.app.ui.components.NowNext
 import com.tvsausage.app.ui.components.OverlayPanel
 import com.tvsausage.app.ui.components.PauseIcon
-import com.tvsausage.app.ui.components.showTrackDialog
+import com.tvsausage.app.ui.components.TrackPanel
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
 
 /** NONE : vidéo seule · CONTROLS : bandeau + boutons · CHANNELS : liste des chaînes. */
-private enum class Overlay { NONE, CONTROLS, CHANNELS }
+private enum class Overlay { NONE, CONTROLS, CHANNELS, TRACKS }
 
 @Composable
 fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () -> Unit) {
@@ -96,6 +96,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     val exo = vm.controller.player.exoPlayer
 
     var overlay by remember { mutableStateOf(Overlay.NONE) }
+    var trackType by remember { mutableIntStateOf(C.TRACK_TYPE_AUDIO) }
     var bannerVisible by remember { mutableStateOf(true) }
     // Incrémenté à chaque touche : relance le délai de masquage automatique.
     var activity by remember { mutableIntStateOf(0) }
@@ -219,8 +220,8 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                             favorite = current.favorite,
                             onPlayPause = { vm.controller.player.togglePause() },
                             onChannels = { overlay = Overlay.CHANNELS },
-                            onAudio = { showTrackDialog(context, vm.controller.player, C.TRACK_TYPE_AUDIO) },
-                            onSubtitles = { showTrackDialog(context, vm.controller.player, C.TRACK_TYPE_TEXT) },
+                            onAudio = { trackType = C.TRACK_TYPE_AUDIO; overlay = Overlay.TRACKS },
+                            onSubtitles = { trackType = C.TRACK_TYPE_TEXT; overlay = Overlay.TRACKS },
                             onFavorite = { vm.toggleFavorite(current) },
                         )
                     }
@@ -236,6 +237,12 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
                 onToggleFavorite = vm::toggleFavorite,
                 onClose = { overlay = Overlay.NONE },
                 modifier = Modifier.align(Alignment.CenterStart),
+            )
+            Overlay.TRACKS -> TrackPanel(
+                player = vm.controller.player,
+                trackType = trackType,
+                onClose = { overlay = Overlay.CONTROLS },
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
             else -> Unit
         }
