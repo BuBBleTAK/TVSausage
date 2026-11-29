@@ -104,10 +104,8 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
         GroupsColumn(
             groups = entries,
             selectedKey = selected,
-            expanded = groupsState.expanded,
             onSelect = vm::selectGroup,
-            onFocusInside = groupsState::onFocusInside,
-            focusRequester = groupsFocus,
+            state = groupsState,
         )
         Box(Modifier.weight(1f).fillMaxHeight()) {
             HeroBackdrop(focused?.backdrop ?: focused?.poster)

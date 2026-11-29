@@ -50,7 +50,7 @@ import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.player.TvPlayer
 import com.tvsausage.app.ui.theme.Brand
-import kotlinx.coroutines.android.awaitFrame
+import androidx.compose.runtime.withFrameNanos
 import android.view.KeyEvent as AndroidKeyEvent
 
 /** Icône « pause » (absente du jeu d'icônes de base). */
@@ -63,7 +63,7 @@ val PauseIcon: ImageVector = materialIcon(name = "Filled.Pause") {
 
 /** Demande le focus après une frame : juste à la composition, la demande échoue souvent en silence. */
 suspend fun FocusRequester.requestFocusSoon() {
-    awaitFrame()
+    withFrameNanos { }
     runCatching { requestFocus() }
 }
 

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -26,7 +26,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.android.awaitFrame
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
@@ -59,18 +59,18 @@ data class GroupEntry(val key: String, val label: String, val count: Int?, val s
 fun GroupsColumn(
     groups: List<GroupEntry>,
     selectedKey: String,
-    expanded: Boolean,
     onSelect: (String) -> Unit,
-    onFocusInside: (Boolean) -> Unit,
-    focusRequester: FocusRequester,
+    state: GroupsState,
     modifier: Modifier = Modifier,
     width: Dp = 230.dp,
 ) {
+    val expanded = state.expanded
     val animatedWidth by animateDpAsState(if (expanded) width else 0.dp, tween(180), label = "groups")
     // En entrant dans la colonne, la sélection va sur le groupe en cours (pas sur celui le plus proche à l'écran).
-    val selectedRow = remember { FocusRequester() }
+    val selectedRow = state.selectedRow
     val selectedIndex = groups.indexOfFirst { it.key == selectedKey }
-    val listState = rememberLazyListState()
+    state.selectedIndex = selectedIndex
+    val listState = state.listState
     Box(
         modifier
             .width(animatedWidth)
@@ -83,8 +83,8 @@ fun GroupsColumn(
             modifier = Modifier
                 .width(width)
                 .fillMaxHeight()
-                .onFocusChanged { onFocusInside(it.hasFocus) }
-                .focusRequester(focusRequester)
+                .onFocusChanged { state.onFocusInside(it.hasFocus) }
+                .focusRequester(state.focusRequester)
                 .focusProperties {
                     enter = {
                         val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == selectedIndex }
@@ -137,6 +137,10 @@ class GroupsState(val focusRequester: FocusRequester, private val scope: Corouti
         private set
     private var opening by mutableStateOf(false)
 
+    val listState = LazyListState()
+    val selectedRow = FocusRequester()
+    internal var selectedIndex = -1
+
     val expanded: Boolean get() = hasFocus || opening
 
     fun onFocusInside(focused: Boolean) {
@@ -148,9 +152,12 @@ class GroupsState(val focusRequester: FocusRequester, private val scope: Corouti
     fun open() {
         opening = true
         scope.launch {
+            // Le groupe en cours doit être composé (visible) pour recevoir le focus.
+            if (selectedIndex >= 0) runCatching { listState.scrollToItem(selectedIndex) }
             // On laisse la colonne prendre de la largeur avant de lui donner le focus.
-            repeat(3) { awaitFrame() }
-            runCatching { focusRequester.requestFocus() }
+            repeat(2) { withFrameNanos { } }
+            val ok = runCatching { selectedRow.requestFocus() }.isSuccess
+            if (!ok) runCatching { focusRequester.requestFocus() }
             delay(600)
             if (!hasFocus) opening = false
         }

@@ -191,10 +191,8 @@ private fun ChannelBrowser(
         GroupsColumn(
             groups = entries,
             selectedKey = selectedGroup,
-            expanded = groupsState.expanded,
             onSelect = vm::selectGroup,
-            onFocusInside = groupsState::onFocusInside,
-            focusRequester = groupsFocus,
+            state = groupsState,
         )
         Column(Modifier.weight(1f).fillMaxHeight()) {
             // En haut : programme de la chaîne survolée à gauche, aperçu vidéo à droite.
