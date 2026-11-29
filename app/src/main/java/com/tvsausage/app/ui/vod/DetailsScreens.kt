@@ -1,0 +1,368 @@
+package com.tvsausage.app.ui.vod
+
+import com.tvsausage.app.ui.components.SunsetTitle
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.tvsausage.app.AppContainer
+import com.tvsausage.app.R
+import com.tvsausage.app.appContainer
+import com.tvsausage.app.data.db.EpisodeEntity
+import com.tvsausage.app.data.db.SeriesEntity
+import com.tvsausage.app.data.db.VodEntity
+import com.tvsausage.app.data.db.WatchProgressEntity
+import com.tvsausage.app.ui.components.ProgressLine
+import com.tvsausage.app.ui.live.CenteredMessage
+import com.tvsausage.app.ui.theme.Background
+import com.tvsausage.app.ui.theme.Brand
+import com.tvsausage.app.ui.theme.SurfaceHigh
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+
+// --- ViewModels ---------------------------------------------------------------------------------
+
+class MovieDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
+    private val media = container.media
+    val movie: StateFlow<VodEntity?> = media.movie(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val progress: StateFlow<WatchProgressEntity?> = movie.flatMapLatest { m ->
+        if (m == null) flowOf(null) else media.progressFor(listOf(m.streamUrl)).map { it.firstOrNull() }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val error = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            runCatching { media.loadMovieInfo(id) }.onFailure { error.value = it.message ?: it.javaClass.simpleName }
+        }
+    }
+}
+
+class SeriesDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
+    private val media = container.media
+    val series: StateFlow<SeriesEntity?> = media.series(id).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val episodes: StateFlow<List<EpisodeEntity>?> =
+        media.episodes(id).map<List<EpisodeEntity>, List<EpisodeEntity>?> { it }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val progress: StateFlow<Map<String, WatchProgressEntity>> = episodes.flatMapLatest { list ->
+        if (list.isNullOrEmpty()) flowOf(emptyMap())
+        else media.progressFor(list.map { it.streamUrl }).map { p -> p.associateBy { it.streamUrl } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val loading = MutableStateFlow(true)
+    val error = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            runCatching { media.loadSeriesInfo(id) }.onFailure { error.value = it.message ?: it.javaClass.simpleName }
+            loading.value = false
+        }
+    }
+}
+
+private fun formatPosition(ms: Long): String {
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+// --- Écrans ----------------------------------------------------------------------------------
+
+@Composable
+fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val vm: MovieDetailsViewModel = viewModel(key = "movie-$id") { MovieDetailsViewModel(container, id) }
+    val movie by vm.movie.collectAsStateWithLifecycle()
+    val progress by vm.progress.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val focus = remember { FocusRequester() }
+
+    val m = movie ?: return CenteredMessage(stringResource(R.string.loading))
+    LaunchedEffect(Unit) { delay(16); runCatching { focus.requestFocus() } }
+
+    Box(Modifier.fillMaxSize().background(Background)) {
+        Backdrop(m.backdrop ?: m.poster)
+        Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 48.dp)) {
+            Poster(m.poster, m.name)
+            Spacer(Modifier.width(40.dp))
+            Column(Modifier.weight(1f)) {
+                SunsetTitle(m.name, MaterialTheme.typography.displayMedium)
+                MetaText(metaLine(m.year, m.durationSecs, m.rating, m.genre))
+                Plot(
+                    plot = m.plot,
+                    pending = !m.infoLoaded && m.remoteId != null && error == null,
+                )
+                Credits(m.director, m.cast)
+                error?.let {
+                    Text(
+                        stringResource(R.string.details_error, it),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val resume = progress?.positionMs?.takeIf { it > 0 }
+                    if (resume != null) {
+                        PrimaryButton(onClick = { onPlay(resume) }, modifier = Modifier.focusRequester(focus)) {
+                            Text(stringResource(R.string.resume_from, formatPosition(resume)))
+                        }
+                        SecondaryButton(onClick = { onPlay(0) }) { Text(stringResource(R.string.play_from_start)) }
+                    } else {
+                        PrimaryButton(onClick = { onPlay(0) }, modifier = Modifier.focusRequester(focus)) {
+                            Text(stringResource(R.string.play))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val vm: SeriesDetailsViewModel = viewModel(key = "series-$id") { SeriesDetailsViewModel(container, id) }
+    val series by vm.series.collectAsStateWithLifecycle()
+    val episodes by vm.episodes.collectAsStateWithLifecycle()
+    val progress by vm.progress.collectAsStateWithLifecycle()
+    val loading by vm.loading.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+
+    val s = series ?: return CenteredMessage(stringResource(R.string.loading))
+    val seasons = remember(episodes) { episodes.orEmpty().map { it.season }.distinct().sorted() }
+    var season by rememberSaveable { mutableStateOf(-1) }
+    // Saison par défaut : celle du dernier épisode commencé, sinon la première.
+    LaunchedEffect(seasons, progress) {
+        if (season !in seasons && seasons.isNotEmpty()) {
+            val lastWatched = episodes.orEmpty()
+                .filter { progress[it.streamUrl] != null }
+                .maxByOrNull { progress.getValue(it.streamUrl).updatedAt }
+            season = lastWatched?.season ?: seasons.first()
+        }
+    }
+    val seasonEpisodes = remember(episodes, season) { episodes.orEmpty().filter { it.season == season } }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(seasons.isNotEmpty()) {
+        if (seasons.isNotEmpty()) { delay(16); runCatching { firstFocus.requestFocus() } }
+    }
+
+    Box(Modifier.fillMaxSize().background(Background)) {
+        Backdrop(s.backdrop ?: s.cover)
+        Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp)) {
+            Column(Modifier.width(420.dp)) {
+                Poster(s.cover, s.name, width = 200)
+                Spacer(Modifier.height(16.dp))
+                SunsetTitle(s.name, MaterialTheme.typography.headlineLarge)
+                MetaText(metaLine(s.year, null, s.rating, s.genre))
+                Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 7)
+                Credits(s.director, s.cast)
+            }
+            Spacer(Modifier.width(40.dp))
+            Column(Modifier.weight(1f)) {
+                when {
+                    episodes == null || (loading && episodes.isNullOrEmpty()) ->
+                        CenteredMessage(stringResource(R.string.loading_details))
+                    episodes.isNullOrEmpty() ->
+                        CenteredMessage(error?.let { stringResource(R.string.details_error, it) } ?: stringResource(R.string.no_items))
+                    else -> {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            modifier = Modifier.focusRestorer(),
+                        ) {
+                            items(seasons) { n ->
+                                val selected = n == season
+                                val mod = if (n == seasons.first()) Modifier.focusRequester(firstFocus) else Modifier
+                                if (selected) {
+                                    PrimaryButton(onClick = { season = n }, modifier = mod) { Text(stringResource(R.string.season_n, n)) }
+                                } else {
+                                    SecondaryButton(
+                                        onClick = { season = n },
+                                        modifier = mod.onFocusChanged { if (it.isFocused) season = n },
+                                    ) { Text(stringResource(R.string.season_n, n)) }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.focusRestorer(),
+                        ) {
+                            items(seasonEpisodes, key = { it.id }) { ep ->
+                                EpisodeRow(ep, progress[ep.streamUrl]) {
+                                    onPlayEpisode(ep.id, progress[ep.streamUrl]?.positionMs ?: 0)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- Morceaux communs ----------------------------------------------------------------------------
+
+@Composable
+private fun Poster(url: String?, name: String, width: Int = 280) {
+    Box(
+        Modifier
+            .width(width.dp)
+            .aspectRatio(2f / 3f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
+        if (!url.isNullOrBlank()) {
+            AsyncImage(url, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun MetaText(text: String) {
+    if (text.isEmpty()) return
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+@Composable
+private fun Plot(plot: String?, pending: Boolean, maxLines: Int = 8) {
+    Text(
+        plot ?: stringResource(if (pending) R.string.loading_details else R.string.details_no_plot),
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        color = if (plot == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 16.dp).fillMaxWidth(0.95f),
+    )
+}
+
+@Composable
+private fun Credits(director: String?, cast: String?) {
+    director?.let { Credit(stringResource(R.string.details_director), it) }
+    cast?.let { Credit(stringResource(R.string.details_cast), it) }
+}
+
+@Composable
+private fun Credit(label: String, value: String) {
+    Row(Modifier.padding(top = 10.dp)) {
+        Text("$label  ", style = MaterialTheme.typography.labelLarge, color = Brand)
+        Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EpisodeRow(episode: EpisodeEntity, progress: WatchProgressEntity?, onClick: () -> Unit) {
+    ListItem(
+        selected = false,
+        onClick = onClick,
+        scale = ListItemDefaults.scale(focusedScale = 1f),
+        leadingContent = {
+            Column(Modifier.width(176.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SurfaceHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("E${episode.episode}", style = MaterialTheme.typography.titleMedium)
+                    if (!episode.image.isNullOrBlank()) {
+                        AsyncImage(episode.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                }
+                if (progress != null && progress.durationMs > 0 && progress.positionMs > 0) {
+                    ProgressLine(
+                        progress.positionMs.toFloat() / progress.durationMs,
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
+            }
+        },
+        headlineContent = {
+            Text(
+                "${episode.episode}. ${episode.title}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        },
+        supportingContent = {
+            Column {
+                episode.durationSecs?.let {
+                    Text(stringResource(R.string.minutes_short, it / 60), style = MaterialTheme.typography.labelSmall)
+                }
+                episode.plot?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        },
+    )
+}

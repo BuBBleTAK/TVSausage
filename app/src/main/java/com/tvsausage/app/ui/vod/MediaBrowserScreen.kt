@@ -1,0 +1,324 @@
+package com.tvsausage.app.ui.vod
+
+import com.tvsausage.app.ui.components.SectionHeader
+import com.tvsausage.app.ui.components.SunsetTitle
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.NeonCyan
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.GoldenHour
+import androidx.tv.material3.IconButtonDefaults
+import androidx.tv.material3.Border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.tvsausage.app.R
+import com.tvsausage.app.data.GroupKey
+import com.tvsausage.app.data.PlaylistRepository
+import com.tvsausage.app.data.db.MediaKind
+import com.tvsausage.app.data.db.PosterItem
+import com.tvsausage.app.ui.components.GroupEntry
+import com.tvsausage.app.ui.components.GroupsColumn
+import com.tvsausage.app.ui.components.GroupsState
+import com.tvsausage.app.ui.components.leftOpensGroups
+import com.tvsausage.app.ui.components.requestFocusSoon
+import com.tvsausage.app.ui.live.CenteredMessage
+import com.tvsausage.app.ui.theme.Background
+import java.util.Locale
+
+/**
+ * Films ou séries : groupes repliables à gauche, grand aperçu de l'élément survolé
+ * en haut (image de fond, résumé, casting), affiches en rangées en dessous.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun MediaBrowserScreen(
+    vm: MediaViewModel,
+    onOpen: (id: Long) -> Unit,
+    groupsState: GroupsState,
+    contentFocus: FocusRequester,
+    onSearch: () -> Unit = {},
+) {
+    val playlistId by vm.playlistId.collectAsStateWithLifecycle()
+    val groups by vm.groups.collectAsStateWithLifecycle()
+    val selected by vm.selectedGroup.collectAsStateWithLifecycle()
+    val items by vm.items.collectAsStateWithLifecycle()
+    val focused by vm.focused.collectAsStateWithLifecycle()
+    val focusedId by vm.focusedId.collectAsStateWithLifecycle()
+    // OK sur un groupe : la sélection passe sur la première affiche.
+    val firstItemFocus = contentFocus
+    // ▲ depuis la première rangée d'affiches : la loupe (en haut à droite, hors de l'axe vertical).
+    val searchFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+
+    if (playlistId == PlaylistRepository.NO_PLAYLIST) {
+        CenteredMessage(stringResource(R.string.welcome_text))
+        return
+    }
+    if (groups.isEmpty()) {
+        CenteredMessage(stringResource(if (vm.kind == MediaKind.VOD) R.string.no_vod else R.string.no_series))
+        return
+    }
+
+    val allLabel = stringResource(if (vm.kind == MediaKind.VOD) R.string.group_all_movies else R.string.group_all_series)
+    val recentLabel = stringResource(R.string.group_recent)
+    val continueLabel = stringResource(R.string.group_continue)
+    val otherLabel = stringResource(R.string.group_uncategorized)
+    val entries = groups.map { group ->
+        val label = when (group.key) {
+            GroupKey.ALL -> allLabel
+            GroupKey.RECENT -> recentLabel
+            GroupKey.CONTINUE -> continueLabel
+            else -> group.name?.ifEmpty { null } ?: otherLabel
+        }
+        GroupEntry(group.key, label, group.count)
+    }
+    val selectedLabel = entries.firstOrNull { it.key == selected }?.label.orEmpty()
+
+    Row(Modifier.fillMaxSize()) {
+        GroupsColumn(
+            groups = entries,
+            selectedKey = selected,
+            onSelect = vm::selectGroup,
+            state = groupsState,
+            onConfirm = { scope.launch { firstItemFocus.requestFocusSoon() } },
+        )
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            HeroBackdrop(focused?.backdrop ?: focused?.poster)
+            // Loupe en haut à droite : recherche par titre.
+            IconButton(
+                onClick = onSearch,
+                colors = IconButtonDefaults.colors(
+                    containerColor = GlassInk,
+                    contentColor = NeonCyan,
+                    focusedContainerColor = NeonCyan,
+                    focusedContentColor = NightInk,
+                ),
+                border = IconButtonDefaults.border(
+                    border = Border(BorderStroke(1.5.dp, NeonCyan.copy(alpha = 0.7f)), shape = CircleShape),
+                    focusedBorder = Border.None,
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 24.dp, end = 32.dp)
+                    .focusRequester(searchFocus),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
+            }
+            Column(Modifier.fillMaxSize()) {
+                HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
+                val list = items
+                SectionHeader(
+                    title = selectedLabel,
+                    counter = list?.takeIf { it.isNotEmpty() }?.let { l ->
+                        val index = l.indexOfFirst { it.id == focusedId }
+                        "${if (index >= 0) index + 1 else "–"} / ${l.size}"
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, bottom = 6.dp),
+                )
+                when {
+                    list == null -> CenteredMessage(stringResource(R.string.loading))
+                    list.isEmpty() -> CenteredMessage(stringResource(R.string.no_items))
+                    else -> PosterGrid(
+                        items = list,
+                        groupKey = selected,
+                        restoreId = vm.lastOpenedId,
+                        shouldRestoreFocus = vm::consumeFocusRestore,
+                        onFocused = vm::onFocused,
+                        onOpen = { id -> vm.onOpen(id); onOpen(id) },
+                        groupsState = groupsState,
+                        firstItemFocus = firstItemFocus,
+                        searchFocus = searchFocus,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Image de fond du haut de l'écran, fondue vers la gauche et vers le bas. */
+@Composable
+private fun HeroBackdrop(url: String?) {
+    if (url.isNullOrBlank()) return
+    Box(Modifier.fillMaxWidth().height(330.dp)) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopEnd,
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(
+                    0f to Background, 0.3f to Background, 0.62f to Background.copy(alpha = 0.55f), 1f to Color.Transparent,
+                ),
+            ),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Background),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun HeroInfo(summary: MediaSummary?, modifier: Modifier) {
+    Column(modifier) {
+        if (summary == null) return@Column
+        SunsetTitle(summary.name, MaterialTheme.typography.displaySmall, maxLines = 1)
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            summary.rating?.let {
+                RatingBadge(it)
+                Spacer(Modifier.width(12.dp))
+            }
+            Text(
+                metaLine(summary.year, summary.durationSecs, null, summary.genre),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        summary.cast?.let { CreditLine(stringResource(R.string.details_cast), it) }
+        summary.director?.let { CreditLine(stringResource(R.string.details_director), it) }
+        summary.plot?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreditLine(label: String, value: String) {
+    Row(Modifier.padding(top = 4.dp)) {
+        Text(
+            "${label.uppercase()}  ",
+            style = MaterialTheme.typography.labelMedium,
+            color = GoldenHour,
+        )
+        Text(value, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun PosterGrid(
+    items: List<PosterItem>,
+    groupKey: String,
+    restoreId: Long,
+    shouldRestoreFocus: () -> Boolean,
+    onFocused: (Long) -> Unit,
+    onOpen: (Long) -> Unit,
+    groupsState: GroupsState,
+    firstItemFocus: FocusRequester,
+    searchFocus: FocusRequester,
+) {
+    val gridState = rememberLazyGridState()
+    // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
+    val columns by remember {
+        derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1 }
+    }
+    val restoreIndex = remember(groupKey) { items.indexOfFirst { it.id == restoreId } }
+    val restoreFocus = remember { FocusRequester() }
+
+    LaunchedEffect(groupKey) {
+        if (restoreIndex >= 0 && shouldRestoreFocus()) {
+            gridState.scrollToItem(restoreIndex)
+            restoreFocus.requestFocusSoon()
+        } else {
+            gridState.scrollToItem(0)
+        }
+    }
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 112.dp),
+        contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .onFocusChanged { groupsState.contentFocused = it.hasFocus }
+            .focusRestorer(),
+    ) {
+        itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+            PosterCard(
+                item = item,
+                onClick = { onOpen(item.id) },
+                modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                    .leftOpensGroups(groupsState, enabled = index % columns == 0)
+                    .onPreviewKeyEvent { event ->
+                        if (index < columns && event.type == KeyEventType.KeyDown &&
+                            event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                        ) {
+                            runCatching { searchFocus.requestFocus() }.isSuccess
+                        } else false
+                    }
+                    .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
+            )
+        }
+    }
+}

@@ -1,0 +1,485 @@
+package com.tvsausage.app.screenshots
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import com.tvsausage.app.ui.vod.SearchScreen
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import com.tvsausage.app.data.db.MediaKind
+import com.tvsausage.app.ui.player.PlayerScreen
+import com.tvsausage.app.ui.vod.VodPlayerScreen
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.requestFocus
+import androidx.test.core.app.ApplicationProvider
+import com.tvsausage.app.TvSausageApp
+import com.tvsausage.app.data.GroupKey
+import com.tvsausage.app.integration.FakeServer
+import com.tvsausage.app.ui.live.HomeScreen
+import com.tvsausage.app.ui.theme.TvSausageTheme
+import com.tvsausage.app.ui.vod.MovieDetailsScreen
+import com.tvsausage.app.ui.vod.SeriesDetailsScreen
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+
+/**
+ * Captures d'écran des principaux écrans, à la taille d'une Shield (1080p, xhdpi),
+ * avec un faux fournisseur Xtream. Les PNG vont dans app/build/screenshots/.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class ScreenshotTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var server: FakeServer
+    private val app get() = ApplicationProvider.getApplicationContext<TvSausageApp>()
+    private var playlistId = 0L
+
+    @Before
+    fun setUp() = runBlocking {
+        server = FakeServer().start()
+        val c = app.container
+        playlistId = c.playlists.addXtream("Démo", server.base, "user", "pass")
+        c.epg.refresh(playlistId)
+        val inception = c.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }
+        c.media.loadMovieInfo(inception.id)
+    }
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    /** Laisse le temps aux images (Coil) et aux requêtes Room d'arriver. */
+    private fun settle(ms: Long = 1500) {
+        repeat((ms / 100).toInt()) {
+            Thread.sleep(100)
+            ShadowLooper.idleMainLooper()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.waitForIdle()
+    }
+
+    /**
+     * captureToImage() bloque sous Robolectric : on dessine directement la fenêtre
+     * de l'activité de test dans une image (rendu natif activé par @GraphicsMode).
+     */
+    private fun capture(name: String) {
+        val root = compose.activity.window.decorView.rootView
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Donne le focus à l'élément cliquable (carte, ligne) qui porte ce texte. */
+    private fun focusable(text: String) {
+        compose.onAllNodes(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
+            .onFirst()
+            .requestFocus()
+    }
+
+    private fun home(tab: Int) {
+        compose.setContent {
+            TvSausageTheme {
+                HomeScreen(onPlay = { _, _, _ -> }, onAddPlaylist = {}, onOpenMovie = {}, onOpenSeries = {}, initialTab = tab)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveTv() {
+        home(0)
+        settle()
+        focusable("TF1")
+        settle(300)
+        // OK sur la chaîne : lance l'aperçu (il ne démarre plus au simple survol).
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(2500)
+        capture("1-tv-en-direct")
+    }
+
+    /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
+    @Test
+    fun startupOpensRail() {
+        home(1)
+        settle()
+        compose.onNode(hasContentDescription("TVSausage")).assertExists()
+        capture("0-accueil-rail")
+        compose.onAllNodes(hasText("Movies") and isFocused()).assertCountEquals(1)
+    }
+
+    @Test
+    fun movies() {
+        home(1)
+        settle()
+        focusable("Inception (2010)")
+        settle(2500)
+        capture("2-films")
+    }
+
+    @Test
+    fun series() {
+        home(2)
+        settle()
+        focusable("Lupin")
+        settle(2000)
+        capture("3-series")
+    }
+
+    @Test
+    fun movieDetails() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        compose.setContent { TvSausageTheme { MovieDetailsScreen(id = id, onPlay = {}) } }
+        settle(2500)
+        capture("4-fiche-film")
+    }
+
+    @Test
+    fun seriesDetails() {
+        val id = runBlocking {
+            app.container.media.seriesItems(playlistId, GroupKey.ALL).first().first { it.name == "Lupin" }.id
+        }
+        compose.setContent { TvSausageTheme { SeriesDetailsScreen(id = id, onPlayEpisode = { _, _ -> }) } }
+        settle(3000)
+        capture("5-fiche-serie")
+    }
+
+    /** ◀ depuis la première affiche : la colonne des groupes se redéploie et prend le focus. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun leftFromPosterOpensGroups() {
+        home(1)
+        settle()
+        // Parcours réel : rail → groupes → catégorie → affiche, puis ◀.
+        focusable("Science-fiction")
+        settle(800)
+        focusable("All movies")
+        settle(800)
+        focusable("Inception (2010)")
+        settle(800)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(800)
+        capture("2b-films-groupes")
+        // Diagnostic : quel élément a le focus après ◀ ?
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "All movies" in it }) { "Focus après ◀ : $focusedTexts" }
+    }
+
+    /** Retour depuis le contenu : le rail de navigation se déplie avec ses libellés. */
+    @Test
+    fun backOpensNavigationRail() {
+        home(1)
+        settle()
+        focusable("Inception (2010)")
+        settle(800)
+        // Dans le contenu, le rail est entièrement masqué.
+        val railWidth = compose.onNode(hasTestTag("rail")).fetchSemanticsNode().boundsInRoot.width
+        assert(railWidth < 1f) { "Rail visible dans le contenu (largeur $railWidth)" }
+        // Retour : d'abord les groupes, puis le rail déplié.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+        compose.onNode(hasText("All movies") and isFocused()).assertExists()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(1000)
+        compose.onNode(hasText("Settings")).assertExists()
+        capture("2c-films-menu")
+    }
+
+    /** OK sur une section du rail : la sélection va directement sur son premier élément. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun okOnRailEntersFirstItem() {
+        home(1)
+        settle()
+        focusable("All movies")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) } // vers le rail
+        settle(800)
+        focusable("Series")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(1500)
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Lupin" in it }) { "Focus après OK sur Séries : $focusedTexts" }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveTvPlayerControls() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        compose.setContent {
+            TvSausageTheme { PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = {}) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(1000)
+        compose.onNode(hasText("Pause") or hasText("Play")).assertExists()
+        capture("6-lecteur-tv-commandes")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun moviePlayerControls() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        compose.setContent {
+            TvSausageTheme { VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0) }
+        }
+        settle(1500)
+        // ▲ ouvre la barre de lecture (barre de progression + boutons).
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(1000)
+        compose.onNode(hasText("Subtitles")).assertExists()
+        capture("7-lecteur-film")
+        // Panneau sous-titres dans le style de l'app (et non plus la fenêtre Android).
+        // Comme à la télécommande : focus sur le bouton puis OK (les boutons TV réagissent à la touche).
+        focusable("Subtitles")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(800)
+        capture("8-panneau-sous-titres")
+        val texts = compose.onAllNodes(SemanticsMatcher("texte") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) })
+            .fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }
+        assert(texts.any { it.contains("Off") }) { "Textes affichés après « Subtitles » : $texts" }
+        // Un seul Retour (vraie touche, comme la télécommande) : panneau ET barre se ferment.
+        compose.onRoot().performKeyInput { pressKey(Key.Back) }
+        settle(800)
+        compose.onNode(hasText("Off")).assertDoesNotExist()
+        compose.onNode(hasText("Subtitles")).assertDoesNotExist()
+    }
+
+    /** OK sur un groupe : la sélection passe sur la première affiche du groupe. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun okOnGroupEntersContent() {
+        home(1)
+        settle()
+        focusable("All movies")
+        settle(500)
+        // All movies → Continue watching → Recently added → Science-fiction
+        repeat(3) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
+        compose.onNode(hasText("Science-fiction") and isFocused()).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(800)
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Inception" in it }) { "Focus après OK : $focusedTexts" }
+    }
+
+    /** Le groupe choisi est mémorisé : un écran recréé (redémarrage de l'app) le retrouve. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun lastGroupIsRemembered() {
+        home(1)
+        settle()
+        focusable("All movies")
+        settle(500)
+        // All movies → … → Comédie (5e groupe)
+        repeat(4) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
+        val c = app.container
+        val saved = c.playlists.lastGroupFor(com.tvsausage.app.data.db.MediaKind.VOD)
+        assert(saved == "Comédie") { "Groupe enregistré : $saved" }
+        val fresh = com.tvsausage.app.ui.vod.MediaViewModel(c, com.tvsausage.app.data.db.MediaKind.VOD)
+        assert(fresh.selectedGroup.value == "Comédie") { "Groupe au redémarrage : ${fresh.selectedGroup.value}" }
+    }
+
+    /** Lecteur films : ▼ ouvre la barre avec la sélection sur Lecture/Pause. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun downOpensControlsOnPlayButton() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        compose.setContent {
+            TvSausageTheme { VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(800)
+        compose.onNode((hasText("Play") or hasText("Pause")) and isFocused()).assertExists()
+    }
+
+    /** TV : aperçu lancé sur TF1, sélection sur France 2, ▶ = plein écran sur TF1. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rightOpensPreviewFullscreen() {
+        var played: Long? = null
+        compose.setContent {
+            TvSausageTheme {
+                HomeScreen(
+                    onPlay = { _, channelId, _ -> played = channelId },
+                    onAddPlaylist = {}, onOpenMovie = {}, onOpenSeries = {}, initialTab = 0,
+                )
+            }
+        }
+        settle()
+        focusable("TF1")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // aperçu TF1
+        settle(800)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } // sélection sur France 2
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // plein écran de l'aperçu
+        settle(500)
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        assert(played == tf1) { "Chaîne ouverte en plein écran : $played (attendu TF1 = $tf1)" }
+    }
+
+    /** Films : ▲ depuis une affiche atteint la loupe ; la recherche trouve le film. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun searchButtonAndResults() {
+        home(1)
+        settle()
+        focusable("Inception (2010)")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(500)
+        compose.onNode(hasContentDescription("Search") and isFocused()).assertExists()
+    }
+
+    @Test
+    fun searchFindsMovie() {
+        compose.setContent { TvSausageTheme { SearchScreen(kind = MediaKind.VOD, onOpen = {}) } }
+        settle()
+        compose.onNode(hasSetTextAction()).performTextInput("incep")
+        settle(1200)
+        compose.onAllNodes(hasText("Inception (2010)")).onFirst().assertExists()
+        capture("9-recherche")
+        // Sans accent ni majuscule : « asterix » trouve « Astérix ».
+        compose.onNode(hasSetTextAction()).performTextReplacement("asterix")
+        settle(1200)
+        compose.onAllNodes(hasText("Astérix : Mission Cléopâtre")).onFirst().assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun backKey() {
+        compose.onRoot().performKeyInput { pressKey(Key.Back) }
+        settle(600)
+    }
+
+    /** TV : barre (▶), liste des chaînes (◀), panneau Audio — un seul Retour ferme chacun. */
+    /** Liste des chaînes du lecteur : programme en cours à gauche, résumé à droite. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveChannelListWithPreview() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        compose.setContent {
+            TvSausageTheme { PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = {}) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(1000)
+        // Chaîne en cours sélectionnée : mention dans le résumé.
+        compose.onNode(hasText("Now playing")).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(1500)
+        compose.onNode(hasText("Now playing")).assertDoesNotExist()
+        capture("player_channel_list")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // ▶ referme la liste
+        settle(600)
+        compose.onNode(hasText("Now playing")).assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveSingleBackClosesEverything() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        var exited = false
+        compose.setContent {
+            TvSausageTheme {
+                PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = { exited = true })
+            }
+        }
+        settle(1500)
+        backKey() // masque le bandeau d'arrivée
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // barre de commandes
+        settle(600)
+        compose.onNode(hasText("Channels")).assertExists()
+        backKey()
+        compose.onNode(hasText("Channels")).assertDoesNotExist()
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) } // liste des chaînes
+        settle(600)
+        compose.onNode(hasText("France 2")).assertExists()
+        backKey()
+        compose.onNode(hasText("France 2")).assertDoesNotExist()
+
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        settle(600)
+        focusable("Audio")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // panneau Audio
+        settle(600)
+        compose.onNode(hasText("No other track available")).assertExists()
+        backKey()
+        compose.onNode(hasText("No other track available")).assertDoesNotExist()
+        compose.onNode(hasText("Channels")).assertDoesNotExist()
+        assert(!exited) { "Le lecteur ne doit pas se fermer en fermant un panneau" }
+
+        backKey() // rien d'ouvert : on quitte le lecteur
+        assert(exited) { "Retour sur la vidéo seule doit quitter le lecteur" }
+    }
+
+    /** Films : un Retour sur la vidéo seule quitte le lecteur. */
+    @Test
+    fun movieBackExitsPlayer() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        var exited = false
+        compose.setContent {
+            TvSausageTheme {
+                VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0, onExit = { exited = true })
+            }
+        }
+        settle(1500)
+        backKey()
+        assert(exited) { "Retour sur la vidéo seule doit quitter le lecteur" }
+    }
+}

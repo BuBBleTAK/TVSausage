@@ -1,0 +1,163 @@
+package com.tvsausage.app.ui.settings
+
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
+import android.text.format.DateUtils
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.tvsausage.app.BuildConfig
+import com.tvsausage.app.R
+import com.tvsausage.app.appContainer
+import com.tvsausage.app.data.db.PlaylistEntity
+import com.tvsausage.app.ui.theme.Brand
+import com.tvsausage.app.ui.theme.SurfaceColor
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(onAddPlaylist: () -> Unit) {
+    val repo = LocalContext.current.appContainer.playlists
+    val playlists by repo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeId by repo.activePlaylistId.collectAsStateWithLifecycle()
+    val refreshing by repo.refreshing.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { SectionTitle(stringResource(R.string.settings_playlists)) }
+        items(playlists, key = { it.id }) { playlist ->
+            PlaylistCard(
+                playlist = playlist,
+                active = playlist.id == activeId,
+                refreshing = playlist.id in refreshing,
+                onSetActive = { repo.setActive(playlist.id) },
+                onRefresh = { scope.launch { runCatching { repo.refresh(playlist.id) } } },
+                onDelete = { scope.launch { repo.delete(playlist.id) } },
+            )
+        }
+        item {
+            PrimaryButton(onClick = onAddPlaylist) { Text(stringResource(R.string.add_playlist)) }
+        }
+
+        item { SectionTitle(stringResource(R.string.settings_language)) }
+        item { LanguageOptions() }
+
+        item {
+            Text(
+                stringResource(R.string.settings_about, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, color = Brand, modifier = Modifier.padding(top = 12.dp))
+}
+
+@Composable
+private fun PlaylistCard(
+    playlist: PlaylistEntity,
+    active: Boolean,
+    refreshing: Boolean,
+    onSetActive: () -> Unit,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var confirmDelete by remember(playlist.id) { mutableStateOf(false) }
+    val info = when {
+        refreshing -> stringResource(R.string.refreshing)
+        playlist.lastRefresh == 0L -> stringResource(R.string.settings_never_updated)
+        else -> stringResource(
+            R.string.settings_media_counts,
+            playlist.channelCount,
+            playlist.vodCount,
+            playlist.seriesCount,
+            DateUtils.getRelativeTimeSpanString(playlist.lastRefresh).toString().lowercase(),
+        )
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(SurfaceColor, RoundedCornerShape(12.dp))
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(playlist.name, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "${playlist.type}${if (active) " · " + stringResource(R.string.settings_active) else ""}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) Brand else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!active) {
+                PrimaryButton(onClick = onSetActive) { Text(stringResource(R.string.settings_set_active)) }
+            }
+            SecondaryButton(onClick = onRefresh, enabled = !refreshing) { Text(stringResource(R.string.settings_refresh)) }
+            SecondaryButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
+                Text(
+                    if (confirmDelete) stringResource(R.string.settings_delete_confirm)
+                    else stringResource(R.string.settings_delete),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageOptions() {
+    val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+    val options = listOf(
+        "" to stringResource(R.string.language_system),
+        "fr" to stringResource(R.string.language_fr),
+        "en" to stringResource(R.string.language_en),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { (tag, label) ->
+            ListItem(
+                selected = current.substringBefore('-') == tag,
+                onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) },
+                scale = ListItemDefaults.scale(focusedScale = 1f),
+                headlineContent = { Text(label) },
+                modifier = Modifier.width(420.dp),
+            )
+        }
+    }
+}
