@@ -162,6 +162,11 @@ class ScreenshotTest {
     fun leftFromPosterOpensGroups() {
         home(1)
         settle()
+        // Parcours réel : rail → groupes → catégorie → affiche, puis ◀.
+        focusable("Science-fiction")
+        settle(800)
+        focusable("All movies")
+        settle(800)
         focusable("Inception (2010)")
         settle(800)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }

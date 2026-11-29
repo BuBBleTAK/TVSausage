@@ -12,16 +12,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -53,6 +55,10 @@ fun GroupsColumn(
     width: Dp = 230.dp,
 ) {
     val animatedWidth by animateDpAsState(if (expanded) width else 0.dp, tween(180), label = "groups")
+    // En entrant dans la colonne, la sélection va sur le groupe en cours (pas sur celui le plus proche à l'écran).
+    val selectedRow = remember { FocusRequester() }
+    val selectedIndex = groups.indexOfFirst { it.key == selectedKey }
+    val listState = rememberLazyListState()
     Box(
         modifier
             .width(animatedWidth)
@@ -61,12 +67,18 @@ fun GroupsColumn(
             .background(SurfaceColor),
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .width(width)
                 .fillMaxHeight()
                 .onFocusChanged { onFocusInside(it.hasFocus) }
                 .focusRequester(focusRequester)
-                .focusRestorer(),
+                .focusProperties {
+                    enter = {
+                        val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == selectedIndex }
+                        if (visible) selectedRow else FocusRequester.Default
+                    }
+                },
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
@@ -74,7 +86,8 @@ fun GroupsColumn(
                 CompactRow(
                     selected = group.key == selectedKey,
                     onClick = { onSelect(group.key) },
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) onSelect(group.key) },
+                    modifier = (if (group.key == selectedKey) Modifier.focusRequester(selectedRow) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onSelect(group.key) },
                     height = 34.dp,
                 ) {
                     if (group.starred) {
