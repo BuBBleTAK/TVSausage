@@ -241,7 +241,8 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
             Overlay.TRACKS -> TrackPanel(
                 player = vm.controller.player,
                 trackType = trackType,
-                onClose = { overlay = Overlay.CONTROLS },
+                // Un seul Retour : on revient directement à la vidéo.
+                onClose = { overlay = Overlay.NONE; bannerVisible = false },
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
             else -> Unit

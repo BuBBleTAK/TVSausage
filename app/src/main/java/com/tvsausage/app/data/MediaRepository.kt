@@ -85,6 +85,15 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
         }
     }
 
+    // --- Recherche ----------------------------------------------------------------------
+
+    suspend fun search(kind: String, playlistId: Long, query: String): List<PosterItem> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return if (kind == com.tvsausage.app.data.db.MediaKind.VOD) vodDao.search(playlistId, q)
+        else seriesDao.search(playlistId, q)
+    }
+
     // --- Reprise de lecture ------------------------------------------------------------------
 
     suspend fun progress(url: String): WatchProgressEntity? = progressDao.get(url)

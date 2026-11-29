@@ -226,6 +226,8 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
     var controlsVisible by remember { mutableStateOf(false) }
     // Panneau audio / sous-titres ouvert (type de piste), ou null.
     var trackPanel by remember { mutableStateOf<Int?>(null) }
+    // ▼ ouvre la barre avec la sélection sur Pause ; ▲ sur la barre de progression.
+    var focusPlayButton by remember { mutableStateOf(false) }
     var activity by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -297,7 +299,8 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                     AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> { vm.togglePause(); true }
                     // ▲ : ouvre la barre de lecture.
                     AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_MENU,
-                    AndroidKeyEvent.KEYCODE_INFO -> { controlsVisible = true; true }
+                    AndroidKeyEvent.KEYCODE_INFO -> { focusPlayButton = false; controlsVisible = true; true }
+                    AndroidKeyEvent.KEYCODE_DPAD_DOWN -> { focusPlayButton = true; controlsVisible = true; true }
                     else -> false
                 }
             }
@@ -359,6 +362,7 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
                 onAudio = { trackPanel = C.TRACK_TYPE_AUDIO },
                 onSubtitles = { trackPanel = C.TRACK_TYPE_TEXT },
                 onNext = { vm.next(); activity++ },
+                focusPlayButton = focusPlayButton,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -367,7 +371,8 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long) {
             TrackPanel(
                 player = vm.player,
                 trackType = type,
-                onClose = { trackPanel = null; controlsVisible = true; activity++ },
+                // Un seul Retour : on revient directement à la vidéo.
+                onClose = { trackPanel = null; controlsVisible = false },
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
@@ -421,10 +426,12 @@ private fun VodControls(
     onAudio: () -> Unit,
     onSubtitles: () -> Unit,
     onNext: () -> Unit,
+    focusPlayButton: Boolean,
     modifier: Modifier,
 ) {
     val seekFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { seekFocus.requestFocusSoon() }
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { (if (focusPlayButton) playFocus else seekFocus).requestFocusSoon() }
     Column(
         modifier
             .fillMaxWidth()
@@ -461,6 +468,7 @@ private fun VodControls(
                 label = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
                 icon = if (isPlaying) PauseIcon else Icons.Filled.PlayArrow,
                 onClick = onPlayPause,
+                modifier = Modifier.focusRequester(playFocus),
             )
             ControlButton(stringResource(R.string.player_audio), onAudio)
             ControlButton(stringResource(R.string.player_subtitles), onSubtitles)

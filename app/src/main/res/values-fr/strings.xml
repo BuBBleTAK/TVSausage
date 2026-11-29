@@ -92,10 +92,15 @@
     <string name="refresh">Actualiser</string>
     <string name="refresh_failed">Échec de la mise à jour</string>
     <string name="preview_hint">OK sur une chaîne pour l\'aperçu</string>
-    <string name="preview_ok_preview">OK : lancer l\'aperçu</string>
+    <string name="preview_ok_preview">OK : aperçu · ▶ : plein écran</string>
     <string name="preview_ok_fullscreen">OK à nouveau : plein écran</string>
     <string name="vod_hint">◀▶ se déplacer dans la barre de progression · ▼ boutons · Retour pour fermer</string>
     <string name="group_all_movies">Tous les films</string>
     <string name="group_all_series">Toutes les séries</string>
     <string name="player_no_tracks">Aucune autre piste disponible</string>
+    <string name="search">Rechercher</string>
+    <string name="search_movies">Rechercher un film</string>
+    <string name="search_series">Rechercher une série</string>
+    <string name="search_hint">Tape un titre</string>
+    <string name="search_no_results">Aucun résultat</string>
 </resources>

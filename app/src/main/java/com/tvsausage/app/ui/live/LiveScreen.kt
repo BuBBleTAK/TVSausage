@@ -52,6 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -242,6 +247,9 @@ private fun ChannelBrowser(
                         onClick = { channel ->
                             if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
                         },
+                        onFullscreenPreview = {
+                            vm.fullscreenFromPreview()?.let { (id, group) -> onPlay(playlistId, id, group); true } ?: false
+                        },
                         groupsState = groupsState,
                         firstItemFocus = firstItemFocus,
                     )
@@ -366,6 +374,7 @@ private fun ChannelList(
     onClick: (ChannelItem) -> Unit,
     groupsState: GroupsState,
     firstItemFocus: FocusRequester,
+    onFullscreenPreview: () -> Boolean,
 ) {
     val listState = rememberLazyListState()
     val restoreIndex = remember(groupKey) {
@@ -402,6 +411,12 @@ private fun ChannelList(
                     .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     // ◀ depuis une chaîne : retour dans les groupes (qui se redéploient).
                     .leftOpensGroups(groupsState)
+                    // ▶ : plein écran sur la chaîne en aperçu.
+                    .onPreviewKeyEvent { event ->
+                        event.type == KeyEventType.KeyDown &&
+                            event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT &&
+                            onFullscreenPreview()
+                    }
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },
             ) {
                 Text(

@@ -93,10 +93,15 @@
     <string name="refresh">Refresh</string>
     <string name="refresh_failed">Update failed</string>
     <string name="preview_hint">Press OK on a channel to preview it</string>
-    <string name="preview_ok_preview">OK: preview this channel</string>
+    <string name="preview_ok_preview">OK: preview · ▶: full screen</string>
     <string name="preview_ok_fullscreen">OK again: full screen</string>
     <string name="vod_hint">◀▶ move along the progress bar · ▼ buttons · Back closes</string>
     <string name="group_all_movies">All movies</string>
     <string name="group_all_series">All series</string>
     <string name="player_no_tracks">No other track available</string>
+    <string name="search">Search</string>
+    <string name="search_movies">Search a movie</string>
+    <string name="search_series">Search a series</string>
+    <string name="search_hint">Type a title</string>
+    <string name="search_no_results">No results</string>
 </resources>

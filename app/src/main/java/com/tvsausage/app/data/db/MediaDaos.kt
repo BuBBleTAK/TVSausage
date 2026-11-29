@@ -33,6 +33,13 @@ interface VodDao {
     )
     fun observeInProgress(playlistId: Long): Flow<List<PosterItem>>
 
+    /** Recherche par titre (insensible à la casse pour les lettres sans accent). */
+    @Query(
+        "SELECT id, name, poster AS image, rating, year FROM vod " +
+            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' ORDER BY name LIMIT 300",
+    )
+    suspend fun search(playlistId: Long, query: String): List<PosterItem>
+
     @Query("SELECT * FROM vod WHERE id = :id")
     fun observe(id: Long): Flow<VodEntity?>
 
@@ -77,6 +84,12 @@ interface SeriesDao {
             "GROUP BY s.id ORDER BY MAX(w.updatedAt) DESC LIMIT 50",
     )
     fun observeInProgress(playlistId: Long): Flow<List<PosterItem>>
+
+    @Query(
+        "SELECT id, name, cover AS image, rating, year FROM series " +
+            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' ORDER BY name LIMIT 300",
+    )
+    suspend fun search(playlistId: Long, query: String): List<PosterItem>
 
     @Query("SELECT * FROM series WHERE id = :id")
     fun observe(id: Long): Flow<SeriesEntity?>

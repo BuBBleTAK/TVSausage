@@ -19,6 +19,7 @@ import com.tvsausage.app.ui.playlist.AddPlaylistScreen
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.theme.Background
 import com.tvsausage.app.ui.vod.MovieDetailsScreen
+import com.tvsausage.app.ui.vod.SearchScreen
 import com.tvsausage.app.ui.vod.SeriesDetailsScreen
 import com.tvsausage.app.ui.vod.VodPlayerScreen
 import com.tvsausage.app.ui.theme.TvSausageTheme
@@ -39,6 +40,9 @@ object Routes {
     const val MOVIE = "movie/{id}"
     const val SERIES = "series/{id}"
     const val VOD_PLAYER = "vod/{kind}/{id}?episode={episode}&start={start}"
+    const val SEARCH = "search/{kind}"
+
+    fun search(kind: String) = "search/$kind"
 
     fun movie(id: Long) = "movie/$id"
     fun series(id: Long) = "series/$id"
@@ -65,11 +69,19 @@ private fun AppNavigation() {
                 onAddPlaylist = { nav.navigate(Routes.ADD_PLAYLIST) },
                 onOpenMovie = { nav.navigate(Routes.movie(it)) },
                 onOpenSeries = { nav.navigate(Routes.series(it)) },
+                onSearch = { kind -> nav.navigate(Routes.search(kind)) },
             )
         }
         composable(Routes.MOVIE, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments!!.getLong("id")
             MovieDetailsScreen(id = id, onPlay = { start -> nav.navigate(Routes.vodPlayer(MediaKind.VOD, id, startMs = start)) })
+        }
+        composable(Routes.SEARCH, arguments = listOf(navArgument("kind") { type = NavType.StringType })) { entry ->
+            val kind = entry.arguments!!.getString("kind").orEmpty()
+            SearchScreen(
+                kind = kind,
+                onOpen = { id -> nav.navigate(if (kind == MediaKind.VOD) Routes.movie(id) else Routes.series(id)) },
+            )
         }
         composable(Routes.SERIES, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments!!.getLong("id")

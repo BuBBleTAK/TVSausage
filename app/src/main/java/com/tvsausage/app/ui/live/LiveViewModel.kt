@@ -167,6 +167,20 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
         return false
     }
 
+    /**
+     * ▶ dans la liste : plein écran sur la chaîne en aperçu, où que soit la sélection.
+     * Renvoie (chaîne, groupe à zapper) ou null s'il n'y a pas d'aperçu en cours.
+     */
+    fun fullscreenFromPreview(): Pair<Long, String>? {
+        val current = controller.channel.value ?: return null
+        if (controller.status.value == PlaybackStatus.FAILED) return null
+        // Aperçu lancé depuis un autre groupe : on zappe alors dans « Toutes les chaînes ».
+        val inGroup = channels.value?.any { it.id == current.id } == true
+        lastPlayedChannelId = current.id
+        handingOffToFullscreen = true
+        return current.id to (if (inGroup) _selectedGroup.value else GroupKey.ALL)
+    }
+
     /** Retour du plein écran : la liste se recale sur la chaîne regardée (on a pu zapper). */
     fun onReturnFromFullscreen() {
         if (!handingOffToFullscreen) return

@@ -9,6 +9,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import com.tvsausage.app.ui.vod.SearchScreen
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -261,6 +265,11 @@ class ScreenshotTest {
         val texts = compose.onAllNodes(SemanticsMatcher("texte") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) })
             .fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }
         assert(texts.any { it.contains("Off") }) { "Textes affichés après « Subtitles » : $texts" }
+        // Un seul Retour : le panneau ET la barre se ferment, on revient à la vidéo.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+        compose.onNode(hasText("Off")).assertDoesNotExist()
+        compose.onNode(hasText("Subtitles")).assertDoesNotExist()
     }
 
     /** OK sur un groupe : la sélection passe sur la première affiche du groupe. */
@@ -297,5 +306,72 @@ class ScreenshotTest {
         assert(saved == "Comédie") { "Groupe enregistré : $saved" }
         val fresh = com.tvsausage.app.ui.vod.MediaViewModel(c, com.tvsausage.app.data.db.MediaKind.VOD)
         assert(fresh.selectedGroup.value == "Comédie") { "Groupe au redémarrage : ${fresh.selectedGroup.value}" }
+    }
+
+    /** Lecteur films : ▼ ouvre la barre avec la sélection sur Lecture/Pause. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun downOpensControlsOnPlayButton() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        compose.setContent {
+            TvSausageTheme { VodPlayerScreen(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(800)
+        compose.onNode((hasText("Play") or hasText("Pause")) and isFocused()).assertExists()
+    }
+
+    /** TV : aperçu lancé sur TF1, sélection sur France 2, ▶ = plein écran sur TF1. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rightOpensPreviewFullscreen() {
+        var played: Long? = null
+        compose.setContent {
+            TvSausageTheme {
+                HomeScreen(
+                    onPlay = { _, channelId, _ -> played = channelId },
+                    onAddPlaylist = {}, onOpenMovie = {}, onOpenSeries = {}, initialTab = 0,
+                )
+            }
+        }
+        settle()
+        focusable("TF1")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // aperçu TF1
+        settle(800)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } // sélection sur France 2
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // plein écran de l'aperçu
+        settle(500)
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        assert(played == tf1) { "Chaîne ouverte en plein écran : $played (attendu TF1 = $tf1)" }
+    }
+
+    /** Films : ▲ depuis une affiche atteint la loupe ; la recherche trouve le film. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun searchButtonAndResults() {
+        home(1)
+        settle()
+        focusable("Inception (2010)")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(500)
+        compose.onNode(hasContentDescription("Search") and isFocused()).assertExists()
+    }
+
+    @Test
+    fun searchFindsMovie() {
+        compose.setContent { TvSausageTheme { SearchScreen(kind = MediaKind.VOD, onOpen = {}) } }
+        settle()
+        compose.onNode(hasSetTextAction()).performTextInput("incep")
+        settle(1200)
+        compose.onAllNodes(hasText("Inception (2010)")).onFirst().assertExists()
+        capture("9-recherche")
     }
 }

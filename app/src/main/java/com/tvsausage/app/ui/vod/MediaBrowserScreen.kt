@@ -45,6 +45,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.tv.material3.Icon
+import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
@@ -73,6 +77,7 @@ fun MediaBrowserScreen(
     onOpen: (id: Long) -> Unit,
     groupsState: GroupsState,
     contentFocus: FocusRequester,
+    onSearch: () -> Unit = {},
 ) {
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
@@ -118,6 +123,13 @@ fun MediaBrowserScreen(
         )
         Box(Modifier.weight(1f).fillMaxHeight()) {
             HeroBackdrop(focused?.backdrop ?: focused?.poster)
+            // Loupe en haut à droite : recherche par titre.
+            IconButton(
+                onClick = onSearch,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 32.dp),
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
+            }
             Column(Modifier.fillMaxSize()) {
                 HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
                 val list = items
