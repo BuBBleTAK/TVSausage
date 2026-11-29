@@ -80,7 +80,8 @@ class ScreenshotTest {
     private fun settle(ms: Long = 1500) {
         repeat((ms / 100).toInt()) {
             Thread.sleep(100)
-            ShadowLooper.idleMainLooper()
+            // Fait aussi avancer l'horloge Android : les délais (debounce, delay) s'exécutent.
+            ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
             compose.mainClock.advanceTimeBy(100)
         }
         compose.waitForIdle()

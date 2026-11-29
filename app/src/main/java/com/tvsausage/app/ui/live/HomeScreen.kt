@@ -245,7 +245,10 @@ fun HomeScreen(
             }
         },
     ) {
-        Box(Modifier.fillMaxSize()) {
+        // Le rail superposé ne réserve pas sa place : on décale le contenu de la largeur du rail replié
+        // (rien quand le rail est masqué, dans le contenu).
+        val railSpace = if (railVisible) NavigationDrawerItemDefaults.CollapsedDrawerItemWidth + 20.dp else 0.dp
+        Box(Modifier.fillMaxSize().padding(start = railSpace)) {
             when (section) {
                 Section.LIVE -> LiveScreen(
                     vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist,

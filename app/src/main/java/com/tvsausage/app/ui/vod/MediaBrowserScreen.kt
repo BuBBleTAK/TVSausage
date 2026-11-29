@@ -42,6 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -191,7 +195,10 @@ fun MediaBrowserScreen(
     }
 }
 
-/** Image de fond du haut de l'écran, fondue vers la gauche et vers le bas. */
+/**
+ * Image de fond du haut de l'écran, fondue vers la gauche et vers le bas. Le fondu est un
+ * masque d'opacité (et non un dégradé vers une couleur) : il se fond dans le fond dégradé de l'app.
+ */
 @Composable
 private fun HeroBackdrop(url: String?) {
     if (url.isNullOrBlank()) return
@@ -201,19 +208,20 @@ private fun HeroBackdrop(url: String?) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopEnd,
-            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(),
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.horizontalGradient(
-                    0f to Background, 0.3f to Background, 0.62f to Background.copy(alpha = 0.55f), 1f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Background),
-            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxWidth(0.72f)
+                .fillMaxHeight()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val toLeft = Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Color.Black.copy(alpha = 0.75f), 1f to Color.Black)
+                    val toBottom = Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(toLeft, blendMode = BlendMode.DstIn)
+                        drawRect(toBottom, blendMode = BlendMode.DstIn)
+                    }
+                },
         )
     }
 }
