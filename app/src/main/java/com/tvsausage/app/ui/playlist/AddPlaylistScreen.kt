@@ -1,5 +1,7 @@
 package com.tvsausage.app.ui.playlist
 
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,10 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
@@ -112,11 +111,11 @@ fun AddPlaylistScreen(onDone: () -> Unit) {
         error?.let { Text(stringResource(R.string.error_load_failed, it), color = MaterialTheme.colorScheme.error) }
 
         Row {
-            Button(onClick = ::save, enabled = !loading) {
+            PrimaryButton(onClick = ::save, enabled = !loading) {
                 Text(if (loading) stringResource(R.string.refreshing) else stringResource(R.string.save))
             }
             Spacer(Modifier.width(16.dp))
-            OutlinedButton(onClick = onDone, enabled = !loading) { Text(stringResource(R.string.cancel)) }
+            SecondaryButton(onClick = onDone, enabled = !loading) { Text(stringResource(R.string.cancel)) }
         }
         Spacer(Modifier.height(40.dp))
     }
@@ -125,12 +124,11 @@ fun AddPlaylistScreen(onDone: () -> Unit) {
 @Composable
 private fun TypeButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     if (selected) {
-        Button(onClick = onClick, modifier = modifier) { Text(label) }
+        PrimaryButton(onClick = onClick, modifier = modifier) { Text(label) }
     } else {
-        OutlinedButton(
+        SecondaryButton(
             onClick = onClick,
             modifier = modifier,
-            colors = ButtonDefaults.colors(),
         ) { Text(label) }
     }
 }

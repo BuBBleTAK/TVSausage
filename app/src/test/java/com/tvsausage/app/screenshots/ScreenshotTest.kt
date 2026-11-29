@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -130,7 +131,8 @@ class ScreenshotTest {
     fun startupOpensRail() {
         home(1)
         settle()
-        compose.onNode(hasText("TVSausage")).assertExists()
+        compose.onNode(hasContentDescription("TVSausage")).assertExists()
+        capture("0-accueil-rail")
         compose.onAllNodes(hasText("Movies") and isFocused()).assertCountEquals(1)
     }
 
@@ -203,7 +205,7 @@ class ScreenshotTest {
         focusable("Inception (2010)")
         settle(800)
         // Dans le contenu, le rail est entièrement masqué.
-        val railWidth = compose.onNode(hasText("TS")).fetchSemanticsNode().boundsInRoot.width
+        val railWidth = compose.onNode(hasTestTag("rail")).fetchSemanticsNode().boundsInRoot.width
         assert(railWidth < 1f) { "Rail visible dans le contenu (largeur $railWidth)" }
         // Retour : d'abord les groupes, puis le rail déplié.
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }

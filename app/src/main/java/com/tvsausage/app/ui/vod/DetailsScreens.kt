@@ -1,5 +1,8 @@
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.components.SunsetTitle
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,11 +44,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.tv.material3.Button
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.tvsausage.app.AppContainer
@@ -143,7 +144,7 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
             Poster(m.poster, m.name)
             Spacer(Modifier.width(40.dp))
             Column(Modifier.weight(1f)) {
-                Text(m.name, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SunsetTitle(m.name, MaterialTheme.typography.displayMedium)
                 MetaText(metaLine(m.year, m.durationSecs, m.rating, m.genre))
                 Plot(
                     plot = m.plot,
@@ -162,12 +163,12 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val resume = progress?.positionMs?.takeIf { it > 0 }
                     if (resume != null) {
-                        Button(onClick = { onPlay(resume) }, modifier = Modifier.focusRequester(focus)) {
+                        PrimaryButton(onClick = { onPlay(resume) }, modifier = Modifier.focusRequester(focus)) {
                             Text(stringResource(R.string.resume_from, formatPosition(resume)))
                         }
-                        OutlinedButton(onClick = { onPlay(0) }) { Text(stringResource(R.string.play_from_start)) }
+                        SecondaryButton(onClick = { onPlay(0) }) { Text(stringResource(R.string.play_from_start)) }
                     } else {
-                        Button(onClick = { onPlay(0) }, modifier = Modifier.focusRequester(focus)) {
+                        PrimaryButton(onClick = { onPlay(0) }, modifier = Modifier.focusRequester(focus)) {
                             Text(stringResource(R.string.play))
                         }
                     }
@@ -212,7 +213,7 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
             Column(Modifier.width(420.dp)) {
                 Poster(s.cover, s.name, width = 200)
                 Spacer(Modifier.height(16.dp))
-                Text(s.name, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                SunsetTitle(s.name, MaterialTheme.typography.headlineLarge)
                 MetaText(metaLine(s.year, null, s.rating, s.genre))
                 Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 7)
                 Credits(s.director, s.cast)
@@ -234,9 +235,9 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
                                 val selected = n == season
                                 val mod = if (n == seasons.first()) Modifier.focusRequester(firstFocus) else Modifier
                                 if (selected) {
-                                    Button(onClick = { season = n }, modifier = mod) { Text(stringResource(R.string.season_n, n)) }
+                                    PrimaryButton(onClick = { season = n }, modifier = mod) { Text(stringResource(R.string.season_n, n)) }
                                 } else {
-                                    OutlinedButton(
+                                    SecondaryButton(
                                         onClick = { season = n },
                                         modifier = mod.onFocusChanged { if (it.isFocused) season = n },
                                     ) { Text(stringResource(R.string.season_n, n)) }

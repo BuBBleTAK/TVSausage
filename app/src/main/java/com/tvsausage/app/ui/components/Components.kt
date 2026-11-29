@@ -1,5 +1,6 @@
 package com.tvsausage.app.ui.components
 
+import com.tvsausage.app.ui.theme.Sand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,7 @@ fun TvTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Sand),
             cursorBrush = SolidColor(Brand),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
@@ -74,9 +75,9 @@ fun TvTextField(
                 .padding(top = 6.dp)
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(SurfaceHigh)
-                .border(2.dp, if (focused) Brand else Color.Transparent, RoundedCornerShape(8.dp))
+                .border(2.dp, if (focused) Brand else Sand.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         )
     }

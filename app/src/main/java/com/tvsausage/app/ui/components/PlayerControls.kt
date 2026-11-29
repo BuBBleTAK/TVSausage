@@ -1,5 +1,7 @@
 package com.tvsausage.app.ui.components
 
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.Sand
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Column
@@ -51,8 +53,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -158,12 +158,11 @@ fun ControlButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    Button(
+    PillButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        scale = ButtonDefaults.scale(focusedScale = 1.05f),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
         if (icon != null && label != null) Spacer(Modifier.width(8.dp))
@@ -183,7 +182,7 @@ fun OverlayPanel(modifier: Modifier, closeKey: Int, onClose: () -> Unit, content
             }
             .width(400.dp)
             .fillMaxHeight()
-            .background(Color(0xE6101014))
+            .background(GlassInk)
             .padding(vertical = 24.dp, horizontal = 16.dp),
     ) { content() }
 }
@@ -234,7 +233,7 @@ fun SeekBar(
         ProgressLine(
             fraction,
             Modifier.fillMaxWidth().height(barHeight),
-            color = if (focused) Color.White else Brand,
+            color = if (focused) Sand else null,
         )
         if (focused) {
             val thumb = 18.dp

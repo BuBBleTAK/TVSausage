@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -47,6 +48,18 @@ import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
+import androidx.tv.material3.NavigationDrawerItemDefaults
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.tvsausage.app.ui.theme.Asphalt
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.Sand
+import com.tvsausage.app.ui.theme.SunsetPink
+import com.tvsausage.app.ui.theme.TextMuted
+import com.tvsausage.app.ui.theme.sunsetFocus
 import androidx.tv.material3.rememberDrawerState
 import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
@@ -152,16 +165,25 @@ fun HomeScreen(
                     // Rail masqué (largeur nulle) quand on parcourt le contenu.
                     .then(if (railVisible) Modifier.padding(horizontal = 10.dp, vertical = 20.dp) else Modifier.width(0.dp))
                     .clipToBounds()
+                    .testTag("rail")
                     .onFocusChanged { drawerHasFocus = it.hasFocus },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    if (value == DrawerValue.Open) stringResource(R.string.app_name) else "TS",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Brand,
-                    maxLines = 1,
-                    modifier = Modifier.padding(start = 10.dp, bottom = 24.dp),
-                )
+                // Logo en haut à gauche : le repère seul quand le rail est replié, avec le nom quand il est déplié.
+                Row(
+                    Modifier.padding(start = 6.dp, bottom = 22.dp).height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(painterResource(R.drawable.logo_mark), contentDescription = null, modifier = Modifier.size(44.dp))
+                    if (value == DrawerValue.Open) {
+                        Spacer(Modifier.width(10.dp))
+                        Image(
+                            painterResource(R.drawable.logo_wordmark),
+                            contentDescription = stringResource(R.string.app_name),
+                            modifier = Modifier.height(22.dp),
+                        )
+                    }
+                }
                 fun pick(target: Section) {
                     sectionIndex = target.ordinal
                     container.playlists.lastSection = target.ordinal
@@ -244,7 +266,24 @@ private fun NavigationDrawerScope.RailItem(
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
+        // Focus : pilule coucher de soleil ; section active : fond asphalte et icône rose.
+        modifier = modifier.sunsetFocus(),
+        shape = NavigationDrawerItemDefaults.shape(CircleShape),
+        colors = NavigationDrawerItemDefaults.colors(
+            containerColor = Color.Transparent,
+            contentColor = Sand,
+            inactiveContentColor = TextMuted,
+            focusedContainerColor = Color.Transparent,
+            focusedContentColor = NightInk,
+            pressedContainerColor = Color.Transparent,
+            pressedContentColor = NightInk,
+            selectedContainerColor = Asphalt,
+            selectedContentColor = SunsetPink,
+            focusedSelectedContainerColor = Color.Transparent,
+            focusedSelectedContentColor = NightInk,
+            pressedSelectedContainerColor = Color.Transparent,
+            pressedSelectedContentColor = NightInk,
+        ),
         leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp)) },
         supportingContent = supporting?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
     ) {

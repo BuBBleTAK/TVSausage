@@ -2,6 +2,11 @@
 
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.theme.Sand
+import com.tvsausage.app.ui.theme.TextMuted
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.GlassInkLight
+import com.tvsausage.app.ui.theme.NightInk
 import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.view.KeyEvent as AndroidKeyEvent
@@ -347,10 +352,10 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long, onEx
                 Modifier
                     .align(Alignment.Center)
                     .size(88.dp)
-                    .background(Color(0xAA000000), CircleShape),
+                    .background(GlassInk, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(PauseIcon, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                Icon(PauseIcon, contentDescription = null, tint = Sand, modifier = Modifier.size(44.dp))
             }
         }
 
@@ -399,9 +404,9 @@ private fun Badge(text: String, modifier: Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White,
+        color = Sand,
         modifier = modifier
-            .background(Color(0xAA000000), RoundedCornerShape(8.dp))
+            .background(GlassInk, RoundedCornerShape(8.dp))
             .padding(horizontal = 20.dp, vertical = 12.dp),
     )
 }
@@ -411,15 +416,15 @@ private fun SeekBubble(label: String, position: Long, duration: Long, modifier: 
     Column(
         modifier
             .width(320.dp)
-            .background(Color(0xCC000000), RoundedCornerShape(10.dp))
+            .background(GlassInk, RoundedCornerShape(10.dp))
             .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        Text(label, style = MaterialTheme.typography.titleMedium, color = Sand)
         Text(
             "${formatTime(position)} / ${if (duration > 0) formatTime(duration) else "--:--"}",
             style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFFBBBBC8),
+            color = TextMuted,
             modifier = Modifier.padding(top = 2.dp),
         )
         ProgressLine(
@@ -450,19 +455,19 @@ private fun VodControls(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE000000))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, NightInk.copy(alpha = 0.93f))))
             .padding(horizontal = 48.dp, vertical = 28.dp),
     ) {
         Text(
             title,
             style = MaterialTheme.typography.titleLarge,
-            color = Color.White,
+            color = Sand,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         // Barre de progression : ◀▶ pour se déplacer quand elle est sélectionnée.
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(formatTime(position), style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text(formatTime(position), style = MaterialTheme.typography.labelLarge, color = Sand)
             Spacer(Modifier.width(16.dp))
             SeekBar(
                 positionMs = position,
@@ -475,7 +480,7 @@ private fun VodControls(
             Text(
                 if (duration > 0) formatTime(duration) else "--:--",
                 style = MaterialTheme.typography.labelLarge,
-                color = Color(0xFFBBBBC8),
+                color = TextMuted,
             )
         }
         ControlRow(Modifier.padding(top = 16.dp)) {
@@ -492,7 +497,7 @@ private fun VodControls(
         Text(
             stringResource(R.string.vod_hint),
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF8A8A99),
+            color = TextMuted,
             modifier = Modifier.padding(top = 10.dp),
         )
     }

@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.tvsausage.app.ui.theme.Brand
+import androidx.tv.material3.LocalContentColor
+import com.tvsausage.app.ui.theme.NeonCyan
 import com.tvsausage.app.ui.theme.SurfaceColor
 
 /** Une ligne de la colonne des groupes. */
@@ -82,7 +83,7 @@ fun GroupsColumn(
             .width(animatedWidth)
             .fillMaxHeight()
             .clipToBounds()
-            .background(SurfaceColor),
+            .background(SurfaceColor.copy(alpha = 0.6f)),
     ) {
         LazyColumn(
             state = listState,
@@ -110,7 +111,7 @@ fun GroupsColumn(
                     height = 34.dp,
                 ) {
                     if (group.starred) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
@@ -124,7 +125,7 @@ fun GroupsColumn(
                         Text(
                             it.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = LocalContentColor.current.copy(alpha = 0.6f),
                         )
                     }
                 }

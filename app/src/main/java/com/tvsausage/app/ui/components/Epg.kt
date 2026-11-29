@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.components
 
+import com.tvsausage.app.ui.theme.Sand
+import com.tvsausage.app.ui.theme.SunsetBrush
+import com.tvsausage.app.ui.theme.TextSoft
+import com.tvsausage.app.ui.theme.Overline
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,7 +30,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
 import com.tvsausage.app.data.db.ProgrammeEntity
-import com.tvsausage.app.ui.theme.Brand
 import java.util.Date
 
 @Composable
@@ -40,18 +43,19 @@ fun rememberTimeFormatter(): (Long) -> String {
 }
 
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = Brand) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color? = null) {
     Box(
         modifier
             .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(Color(0x33FFFFFF)),
+            .clip(RoundedCornerShape(999.dp))
+            .background(Sand.copy(alpha = 0.14f)),
     ) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(color),
+                .clip(RoundedCornerShape(999.dp))
+                .then(if (color != null) Modifier.background(color) else Modifier.background(SunsetBrush)),
         )
     }
 }
@@ -84,9 +88,8 @@ fun NowNext(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.epg_now),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Brand,
+                    stringResource(R.string.epg_now).uppercase(),
+                    style = Overline,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -98,7 +101,7 @@ fun NowNext(
             Text(
                 current.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
+                color = Sand,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -108,7 +111,7 @@ fun NowNext(
                 Text(
                     it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFCCCCD6),
+                    color = TextSoft,
                     maxLines = descriptionLines,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -125,7 +128,7 @@ fun NowNext(
                 Text(
                     "${time(next.start)}  ${next.title}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFCCCCD6),
+                    color = TextSoft,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

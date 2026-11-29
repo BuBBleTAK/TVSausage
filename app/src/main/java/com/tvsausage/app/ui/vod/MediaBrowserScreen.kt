@@ -1,5 +1,15 @@
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.components.SectionHeader
+import com.tvsausage.app.ui.components.SunsetTitle
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.NeonCyan
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.GoldenHour
+import androidx.tv.material3.IconButtonDefaults
+import androidx.tv.material3.Border
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -133,6 +143,16 @@ fun MediaBrowserScreen(
             // Loupe en haut à droite : recherche par titre.
             IconButton(
                 onClick = onSearch,
+                colors = IconButtonDefaults.colors(
+                    containerColor = GlassInk,
+                    contentColor = NeonCyan,
+                    focusedContainerColor = NeonCyan,
+                    focusedContentColor = NightInk,
+                ),
+                border = IconButtonDefaults.border(
+                    border = Border(BorderStroke(1.5.dp, NeonCyan.copy(alpha = 0.7f)), shape = CircleShape),
+                    focusedBorder = Border.None,
+                ),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 24.dp, end = 32.dp)
@@ -143,20 +163,14 @@ fun MediaBrowserScreen(
             Column(Modifier.fillMaxSize()) {
                 HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
                 val list = items
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(selectedLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (!list.isNullOrEmpty()) {
-                        val index = list.indexOfFirst { it.id == focusedId }
-                        Text(
-                            "${if (index >= 0) index + 1 else "–"} / ${list.size}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                SectionHeader(
+                    title = selectedLabel,
+                    counter = list?.takeIf { it.isNotEmpty() }?.let { l ->
+                        val index = l.indexOfFirst { it.id == focusedId }
+                        "${if (index >= 0) index + 1 else "–"} / ${l.size}"
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, bottom = 6.dp),
+                )
                 when {
                     list == null -> CenteredMessage(stringResource(R.string.loading))
                     list.isEmpty() -> CenteredMessage(stringResource(R.string.no_items))
@@ -208,21 +222,10 @@ private fun HeroBackdrop(url: String?) {
 private fun HeroInfo(summary: MediaSummary?, modifier: Modifier) {
     Column(modifier) {
         if (summary == null) return@Column
-        Text(
-            summary.name,
-            style = MaterialTheme.typography.headlineMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        SunsetTitle(summary.name, MaterialTheme.typography.displaySmall, maxLines = 1)
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             summary.rating?.let {
-                Text(
-                    String.format(Locale.US, "%.1f", it),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier
-                        .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
+                RatingBadge(it)
                 Spacer(Modifier.width(12.dp))
             }
             Text(
@@ -251,9 +254,9 @@ private fun HeroInfo(summary: MediaSummary?, modifier: Modifier) {
 private fun CreditLine(label: String, value: String) {
     Row(Modifier.padding(top = 4.dp)) {
         Text(
-            "$label  ",
+            "${label.uppercase()}  ",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = GoldenHour,
         )
         Text(value, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

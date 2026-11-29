@@ -1,5 +1,14 @@
 package com.tvsausage.app.ui.live
 
+import com.tvsausage.app.ui.components.SectionHeader
+import com.tvsausage.app.ui.components.SunsetTitle
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.NeonCyan
+import com.tvsausage.app.ui.theme.Sand
+import androidx.tv.material3.LocalContentColor
+import androidx.compose.foundation.border
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
 import android.graphics.Color as AndroidColor
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -68,7 +77,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -116,7 +124,7 @@ private fun WelcomeScreen(vm: LiveViewModel, onAddPlaylist: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineMedium)
+        SunsetTitle(stringResource(R.string.welcome_title), MaterialTheme.typography.displayMedium)
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.welcome_text),
@@ -124,11 +132,11 @@ private fun WelcomeScreen(vm: LiveViewModel, onAddPlaylist: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(32.dp))
-        Button(onClick = onAddPlaylist, modifier = Modifier.focusRequester(focus)) {
+        PrimaryButton(onClick = onAddPlaylist, modifier = Modifier.focusRequester(focus)) {
             Text(stringResource(R.string.add_playlist))
         }
         Spacer(Modifier.height(16.dp))
-        Button(
+        PrimaryButton(
             enabled = !demoLoading && !refreshing,
             onClick = {
                 demoLoading = true
@@ -215,20 +223,14 @@ private fun ChannelBrowser(
                 PreviewVideo(vm, Modifier.fillMaxHeight().aspectRatio(16f / 9f))
             }
             val list = channels
-            Row(
-                Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, top = 14.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(selectedLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (!list.isNullOrEmpty()) {
-                    val index = list.indexOfFirst { it.id == focused?.id }
-                    Text(
-                        "${if (index >= 0) index + 1 else "–"} / ${list.size}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            SectionHeader(
+                title = selectedLabel,
+                counter = list?.takeIf { it.isNotEmpty() }?.let { l ->
+                    val index = l.indexOfFirst { it.id == focused?.id }
+                    "${if (index >= 0) index + 1 else "–"} / ${l.size}"
+                },
+                modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, top = 14.dp, bottom = 4.dp),
+            )
             Box(Modifier.weight(1f).fillMaxWidth().padding(start = 30.dp, end = 22.dp)) {
                 when {
                     list == null -> CenteredMessage(stringResource(R.string.loading))
@@ -310,8 +312,9 @@ private fun PreviewVideo(vm: LiveViewModel, modifier: Modifier) {
     val status by vm.controller.status.collectAsStateWithLifecycle()
     Box(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black),
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black)
+            .border(1.5.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
         AndroidView(
@@ -340,7 +343,7 @@ private fun PreviewVideo(vm: LiveViewModel, modifier: Modifier) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White,
+                color = Sand,
                 modifier = Modifier.padding(16.dp),
             )
         }
@@ -348,13 +351,13 @@ private fun PreviewVideo(vm: LiveViewModel, modifier: Modifier) {
             Text(
                 it.name,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = Sand,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .background(Color(0xAA000000), RoundedCornerShape(4.dp))
+                    .background(GlassInk, RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
@@ -433,7 +436,7 @@ private fun ChannelList(
                     Text(
                         now,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = LocalContentColor.current.copy(alpha = 0.65f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(0.8f),
@@ -441,7 +444,7 @@ private fun ChannelList(
                 }
                 if (channel.favorite) {
                     Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
                 }
             }
         }

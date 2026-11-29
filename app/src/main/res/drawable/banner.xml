@@ -1,11 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Bannière Android TV (320×180) : fond encre, halo violet, repère et nom. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp" android:height="180dp"
     android:viewportWidth="320" android:viewportHeight="180">
-    <path android:fillColor="#FF101014" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#FF8E2F12" android:pathData="M36,70a20,20 0,0 1,20 -20h60a20,20 0,0 1,0 40h-60a20,20 0,0 1,-20 -20z" />
-    <path android:fillColor="#FFE8673C" android:pathData="M40,70a16,16 0,0 1,16 -16h60a16,16 0,0 1,0 32h-60a16,16 0,0 1,-16 -16z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M56,62h52v4h-52z M56,74h36v4h-36z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M60,118h12v4h-4v20h-4v-20h-4z M74,118h4l4,16 4,-16h4l-6,24h-4z M96,126a6,6 0,0 1,6 -8h10v4h-10a2,2 0,0 0,0 4h4a6,6 0,0 1,0 12h-10v-4h10a2,2 0,0 0,0 -4h-4a6,6 0,0 1,-6 -4z" />
-    <path android:fillColor="#FFE8673C" android:pathData="M120,118h4l7,24h-4l-1.5,-5h-7l-1.5,5h-4z M121.7,133h4.6l-2.3,-8z M136,118h4v18a2,2 0,0 0,4 0v-18h4v18a6,6 0,0 1,-12 0z M152,126a6,6 0,0 1,6 -8h10v4h-10a2,2 0,0 0,0 4h4a6,6 0,0 1,0 12h-10v-4h10a2,2 0,0 0,0 -4h-4a6,6 0,0 1,-6 -4z M174,118h4l7,24h-4l-1.5,-5h-7l-1.5,5h-4z M175.7,133h4.6l-2.3,-8z M190,124a6,6 0,0 1,6 -6h8v4h-8a2,2 0,0 0,-2 2v12a2,2 0,0 0,2 2h4v-6h-3v-4h7v14h-8a6,6 0,0 1,-6 -6z M210,118h12v4h-8v6h7v4h-7v6h8v4h-12z" />
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="180"><item android:offset="0" android:color="#FF1E0D3C"/><item android:offset="1" android:color="#FF120A24"/></gradient></aapt:attr>
+    </path>
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="70" android:centerY="150" android:gradientRadius="170"><item android:offset="0" android:color="#55FF3D8B"/><item android:offset="1" android:color="#00FF3D8B"/></gradient></aapt:attr>
+    </path>
+    <group android:scaleX="0.9" android:scaleY="0.9" android:translateX="14" android:translateY="45">
+    <!-- Écran -->
+    <path android:pathData="M22,14h56a14,14 0 0 1 14,14v38a14,14 0 0 1 -14,14h-56a14,14 0 0 1 -14,-14v-38a14,14 0 0 1 14,-14z">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="50" android:startY="14" android:endX="50" android:endY="80"><item android:offset="0" android:color="#FF3A1766"/><item android:offset="1" android:color="#FF120A24"/></gradient></aapt:attr>
+    </path>
+    <!-- Saucisse-soleil -->
+    <path android:pathData="M35,29h30a11.5,11.5 0 0 1 0,23h-30a11.5,11.5 0 0 1 0,-23z">
+        <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="50" android:startY="29" android:endX="50" android:endY="52"><item android:offset="0" android:color="#FFFFE27A"/><item android:offset="0.35" android:color="#FFFFB347"/><item android:offset="0.65" android:color="#FFFF6A3D"/><item android:offset="1" android:color="#FFFF3D8B"/></gradient></aapt:attr>
+    </path>
+    <!-- Nœuds aux deux bouts -->
+    <path android:fillColor="#FFFFB347" android:pathData="M19.5,40.5m-3.2,0a3.2,3.2 0 1 0 6.4,0a3.2,3.2 0 1 0 -6.4,0z" />
+    <path android:fillColor="#FFFF3D8B" android:pathData="M80.5,40.5m-3.2,0a3.2,3.2 0 1 0 6.4,0a3.2,3.2 0 1 0 -6.4,0z" />
+    <!-- Reflet -->
+    <path android:fillColor="#99FFF4C9" android:pathData="M36,33.2h22a1.6,1.6 0 0 1 0,3.2h-22a1.6,1.6 0 0 1 0,-3.2z" />
+    <!-- Rayures du soleil couchant -->
+    <path android:fillColor="#FF241140" android:pathData="M22,42.2h56v1.4h-56z M22,45.6h56v1.8h-56z M22,49.4h56v2.4h-56z" />
+    <!-- Horizon et reflets -->
+    <path android:fillColor="#FFFF3D8B" android:pathData="M18,61h64v1.6h-64z" />
+    <path android:fillColor="#B3FF3D8B" android:pathData="M32,66h36v1.6h-36z" />
+    <path android:fillColor="#66FFB347" android:pathData="M40,70.5h20v1.6h-20z" />
+    <!-- Halo puis cadre néon -->
+    <path android:strokeColor="#403FE0FF" android:strokeWidth="9" android:fillColor="#00000000"
+        android:pathData="M22,14h56a14,14 0 0 1 14,14v38a14,14 0 0 1 -14,14h-56a14,14 0 0 1 -14,-14v-38a14,14 0 0 1 14,-14z" />
+    <path android:strokeColor="#FF3FE0FF" android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M22,14h56a14,14 0 0 1 14,14v38a14,14 0 0 1 -14,14h-56a14,14 0 0 1 -14,-14v-38a14,14 0 0 1 14,-14z" />
+    <!-- Antennes et pied -->
+    <path android:strokeColor="#FF3FE0FF" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M42,13L33,4 M58,13L67,4" />
+    <path android:strokeColor="#FFFF3D8B" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M34,90h32" />
+    </group>
+    <group android:scaleX="0.36" android:scaleY="0.36" android:translateX="111.2" android:translateY="71.3">
+    <group android:translateY="2">
+        <path android:fillColor="#FF3FE0FF" android:pathData="M13.01 100V19.2H1.14V0H44.89V19.2H33.01V100Z M63.66 100 51.33 -0.06H70.36L77.69 68.01L84.23 -0.06H103.26L90.93 100Z" />
+        <group android:translateX="116.62">
+            <path android:pathData="M28.18 100.91Q14.49 100.91 8.44 94.09Q2.39 87.27 2.39 72.39V62.61H22.16V75.11Q22.16 78.58 23.21 80.54Q24.26 82.5 26.88 82.5Q29.6 82.5 30.65 80.91Q31.7 79.32 31.7 75.68Q31.7 71.08 30.8 67.98Q29.89 64.89 27.64 62.07Q25.4 59.26 21.42 55.51L12.44 46.99Q2.39 37.5 2.39 25.28Q2.39 12.5 8.32 5.8Q14.26 -0.91 25.51 -0.91Q39.26 -0.91 45.03 6.42Q50.8 13.75 50.8 28.69H30.45V21.82Q30.45 19.77 29.29 18.64Q28.12 17.5 26.14 17.5Q23.75 17.5 22.64 18.84Q21.53 20.17 21.53 22.27Q21.53 24.38 22.67 26.82Q23.81 29.26 27.16 32.44L38.69 43.52Q42.16 46.82 45.06 50.48Q47.95 54.15 49.72 59.01Q51.48 63.86 51.48 70.85Q51.48 84.94 46.28 92.93Q41.08 100.91 28.18 100.91Z M59.4 100 69.06 0H102.98L112.47 100H93.55L92.12 83.86H80.08L78.83 100ZM81.5 67.9H90.59L86.22 17.05H85.31Z M145.73 100.91Q133.23 100.91 127.32 93.89Q121.41 86.88 121.41 73.24V0H140.84V72.44Q140.84 74.94 141.12 77.24Q141.41 79.55 142.43 81.02Q143.45 82.5 145.73 82.5Q148.06 82.5 149.08 81.05Q150.1 79.6 150.36 77.27Q150.61 74.94 150.61 72.44V0H170.05V73.24Q170.05 86.88 164.14 93.89Q158.23 100.91 145.73 100.91Z M205.47 100.91Q191.77 100.91 185.72 94.09Q179.67 87.27 179.67 72.39V62.61H199.44V75.11Q199.44 78.58 200.49 80.54Q201.55 82.5 204.16 82.5Q206.89 82.5 207.94 80.91Q208.99 79.32 208.99 75.68Q208.99 71.08 208.08 67.98Q207.17 64.89 204.93 62.07Q202.68 59.26 198.7 55.51L189.73 46.99Q179.67 37.5 179.67 25.28Q179.67 12.5 185.61 5.8Q191.55 -0.91 202.8 -0.91Q216.55 -0.91 222.31 6.42Q228.08 13.75 228.08 28.69H207.74V21.82Q207.74 19.77 206.57 18.64Q205.41 17.5 203.42 17.5Q201.03 17.5 199.93 18.84Q198.82 20.17 198.82 22.27Q198.82 24.38 199.95 26.82Q201.09 29.26 204.44 32.44L215.98 43.52Q219.44 46.82 222.34 50.48Q225.24 54.15 227 59.01Q228.76 63.86 228.76 70.85Q228.76 84.94 223.56 92.93Q218.36 100.91 205.47 100.91Z M236.68 100 246.34 0H280.26L289.75 100H270.83L269.41 83.86H257.36L256.11 100ZM258.78 67.9H267.87L263.5 17.05H262.59Z M320.51 100.91Q299.09 100.91 299.09 70.23V27.1Q299.09 -0.91 323.64 -0.91Q333.75 -0.91 339.15 3.15Q344.55 7.22 346.59 15Q348.64 22.78 348.64 33.98H329.09V25.11Q329.09 21.88 328.21 19.69Q327.33 17.5 324.55 17.5Q321.08 17.5 319.97 19.83Q318.86 22.16 318.86 24.94V73.41Q318.86 77.44 319.91 79.97Q320.97 82.5 324.03 82.5Q327.22 82.5 328.27 79.97Q329.32 77.44 329.32 73.3V59.03H323.98V41.76H348.41V100H340.4L336.99 91.59Q331.76 100.91 320.51 100.91Z M360.31 100V0H400.31V19.32H380.65V38.81H399.51V57.61H380.65V80.51H401.61V100Z">
+                <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="100"><item android:offset="0" android:color="#FFFFE27A"/><item android:offset="0.35" android:color="#FFFFB347"/><item android:offset="0.65" android:color="#FFFF6A3D"/><item android:offset="1" android:color="#FFFF3D8B"/></gradient></aapt:attr>
+            </path>
+        </group>
+    </group>
+    </group>
 </vector>

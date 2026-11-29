@@ -1,5 +1,12 @@
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.SunsetPink
+import com.tvsausage.app.ui.theme.GoldenHour
+import com.tvsausage.app.ui.theme.CoralHeat
+import androidx.tv.material3.Border
+import androidx.tv.material3.Glow
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -49,8 +56,13 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
     Column(modifier) {
         Card(
             onClick = onClick,
-            shape = CardDefaults.shape(RoundedCornerShape(8.dp)),
+            shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
             scale = CardDefaults.scale(focusedScale = 1.06f),
+            // Focus : liseré rose et halo coloré (jamais d'ombre noire).
+            border = CardDefaults.border(
+                focusedBorder = Border(BorderStroke(3.dp, SunsetPink), shape = RoundedCornerShape(16.dp)),
+            ),
+            glow = CardDefaults.glow(focusedGlow = Glow(elevationColor = SunsetPink.copy(alpha = 0.6f), elevation = 18.dp)),
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box(Modifier.fillMaxSize().background(SurfaceHigh)) {
@@ -73,18 +85,7 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
                     )
                 }
                 // Note en pastille, en bas à gauche de l'affiche.
-                item.rating?.let {
-                    Text(
-                        String.format(java.util.Locale.US, "%.1f", it),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                            .background(com.tvsausage.app.ui.theme.Brand, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
+                item.rating?.let { RatingBadge(it, Modifier.align(Alignment.BottomStart).padding(8.dp)) }
             }
         }
         Text(
@@ -111,11 +112,24 @@ fun BoxScope.Backdrop(url: String?) {
     Box(
         Modifier
             .matchParentSize()
-            .background(Brush.horizontalGradient(listOf(Color(0xF2101014), Color(0x99101014), Color(0x33101014)))),
+            .background(Brush.horizontalGradient(listOf(NightInk.copy(alpha = 0.95f), NightInk.copy(alpha = 0.6f), NightInk.copy(alpha = 0.2f)))),
     )
     Box(
         Modifier
             .matchParentSize()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF101014)), startY = 300f)),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, NightInk), startY = 300f)),
+    )
+}
+
+/** Note en pastille corail, texte encre. */
+@Composable
+fun RatingBadge(rating: Double, modifier: Modifier = Modifier) {
+    Text(
+        String.format(Locale.US, "%.1f", rating),
+        style = MaterialTheme.typography.labelMedium,
+        color = NightInk,
+        modifier = modifier
+            .background(Brush.horizontalGradient(listOf(GoldenHour, CoralHeat)), RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 1.dp),
     )
 }

@@ -1,5 +1,7 @@
 package com.tvsausage.app.ui.settings
 
+import com.tvsausage.app.ui.components.PrimaryButton
+import com.tvsausage.app.ui.components.SecondaryButton
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
@@ -28,11 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Button
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import com.tvsausage.app.BuildConfig
 import com.tvsausage.app.R
@@ -67,7 +67,7 @@ fun SettingsScreen(onAddPlaylist: () -> Unit) {
             )
         }
         item {
-            Button(onClick = onAddPlaylist) { Text(stringResource(R.string.add_playlist)) }
+            PrimaryButton(onClick = onAddPlaylist) { Text(stringResource(R.string.add_playlist)) }
         }
 
         item { SectionTitle(stringResource(R.string.settings_language)) }
@@ -128,10 +128,10 @@ private fun PlaylistCard(
         Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!active) {
-                Button(onClick = onSetActive) { Text(stringResource(R.string.settings_set_active)) }
+                PrimaryButton(onClick = onSetActive) { Text(stringResource(R.string.settings_set_active)) }
             }
-            OutlinedButton(onClick = onRefresh, enabled = !refreshing) { Text(stringResource(R.string.settings_refresh)) }
-            OutlinedButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
+            SecondaryButton(onClick = onRefresh, enabled = !refreshing) { Text(stringResource(R.string.settings_refresh)) }
+            SecondaryButton(onClick = { if (confirmDelete) onDelete() else confirmDelete = true }) {
                 Text(
                     if (confirmDelete) stringResource(R.string.settings_delete_confirm)
                     else stringResource(R.string.settings_delete),

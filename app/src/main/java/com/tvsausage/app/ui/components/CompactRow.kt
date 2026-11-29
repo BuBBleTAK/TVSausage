@@ -15,11 +15,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.Sand
 import com.tvsausage.app.ui.theme.SurfaceHigh
+import com.tvsausage.app.ui.theme.sunsetFocus
 
 /**
- * Ligne de liste très compacte (≈ 32 dp) pour la télécommande : fond blanc et
- * texte noir quand elle a le focus, fond discret quand elle est sélectionnée.
+ * Ligne de liste très compacte (≈ 32 dp) pour la télécommande : pilule en dégradé
+ * coucher de soleil quand elle a le focus, fond asphalte quand elle est sélectionnée.
  */
 @Composable
 fun CompactRow(
@@ -33,15 +36,16 @@ fun CompactRow(
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(height),
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(6.dp)),
+        modifier = modifier.fillMaxWidth().height(height).sunsetFocus(radius = 10.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) SurfaceHigh else Color.Transparent,
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
-            pressedContainerColor = Color.White,
-            pressedContentColor = Color.Black,
+            contentColor = Sand,
+            // Focus : pilule en dégradé coucher de soleil (dessinée par sunsetFocus), texte encre.
+            focusedContainerColor = Color.Transparent,
+            focusedContentColor = NightInk,
+            pressedContainerColor = Color.Transparent,
+            pressedContentColor = NightInk,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
     ) {

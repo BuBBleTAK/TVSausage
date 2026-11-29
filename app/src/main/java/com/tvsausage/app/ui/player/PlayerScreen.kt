@@ -2,6 +2,11 @@
 
 package com.tvsausage.app.ui.player
 
+import com.tvsausage.app.ui.theme.Sand
+import com.tvsausage.app.ui.theme.TextMuted
+import com.tvsausage.app.ui.theme.GlassInk
+import com.tvsausage.app.ui.theme.GlassInkLight
+import com.tvsausage.app.ui.theme.NightInk
 import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.view.KeyEvent as AndroidKeyEvent
@@ -301,9 +306,9 @@ private fun StatusIndicator(status: PlaybackStatus, modifier: Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White,
+        color = Sand,
         modifier = modifier
-            .background(Color(0xAA000000), RoundedCornerShape(8.dp))
+            .background(GlassInk, RoundedCornerShape(8.dp))
             .padding(horizontal = 20.dp, vertical = 12.dp),
     )
 }
@@ -319,7 +324,7 @@ private fun InfoBanner(
     Box(
         modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE000000))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, NightInk.copy(alpha = 0.93f))))
             .padding(horizontal = 48.dp, vertical = 28.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,7 +335,7 @@ private fun InfoBanner(
                     Text(
                         channel.name,
                         style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
+                        color = Sand,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -340,7 +345,7 @@ private fun InfoBanner(
                     }
                     if (channel.groupTitle.isNotEmpty()) {
                         Spacer(Modifier.width(16.dp))
-                        Text(channel.groupTitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFBBBBC8))
+                        Text(channel.groupTitle, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
                     }
                 }
                 NowNext(
@@ -355,7 +360,7 @@ private fun InfoBanner(
                     Text(
                         stringResource(R.string.player_hint),
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF8A8A99),
+                        color = TextMuted,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
@@ -403,7 +408,7 @@ private fun ChannelOverlay(
     }
 }
 
-private val PanelBackground = Color(0x8C0B0B10)
+private val PanelBackground = GlassInkLight
 
 @Composable
 private fun ChannelListPanel(
@@ -506,7 +511,7 @@ private fun ChannelSummaryPanel(
                 Text(
                     channel.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = Sand,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
