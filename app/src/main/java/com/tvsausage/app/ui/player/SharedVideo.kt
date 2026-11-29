@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,9 +40,18 @@ import kotlin.math.roundToInt
  * affiché ; sans emplacement, elle est rangée hors de l'écran, sans être détruite.
  */
 class SharedVideoState {
-    internal var bounds by mutableStateOf<Rect?>(null)
-    internal var cornerRadius by mutableStateOf(0.dp)
-    internal var owner: Any? = null
+    /**
+     * Emplacements déclarés par les écrans, dans l'ordre d'arrivée : la vidéo va au dernier
+     * arrivé. Un écran qui se ferme (et peut encore être mis en page une dernière fois) ne
+     * reprend donc jamais la vidéo à celui qui vient de s'ouvrir.
+     */
+    internal val slots = mutableStateListOf<VideoSlot>()
+
+    internal val active: VideoSlot? get() = slots.lastOrNull()
+}
+
+internal class VideoSlot(val cornerRadius: Dp) {
+    var bounds by mutableStateOf<Rect?>(null)
 }
 
 /** Fournie par la navigation TV ; nulle ailleurs (les écrans gardent alors leur propre vidéo). */
@@ -53,7 +63,8 @@ val LocalSharedVideo = staticCompositionLocalOf<SharedVideoState?> { null }
  */
 @Composable
 fun SharedVideoHost(state: SharedVideoState, player: ExoPlayer) {
-    val bounds = state.bounds
+    val active = state.active
+    val bounds = active?.bounds
     // Dernière taille connue : conservée quand la surface est rangée, pour ne pas la recréer.
     val lastSize = remember { mutableStateOf(IntOffset(320, 180)) }
     if (bounds != null) lastSize.value = IntOffset(bounds.width.roundToInt(), bounds.height.roundToInt())
@@ -84,7 +95,7 @@ fun SharedVideoHost(state: SharedVideoState, player: ExoPlayer) {
                     }
                 }
             }
-            .clip(RoundedCornerShape(state.cornerRadius)),
+            .clip(RoundedCornerShape(active?.cornerRadius ?: 0.dp)),
     )
 }
 
@@ -95,21 +106,14 @@ fun SharedVideoHost(state: SharedVideoState, player: ExoPlayer) {
 @Composable
 fun Modifier.sharedVideoSlot(cornerRadius: Dp = 0.dp): Modifier {
     val state = LocalSharedVideo.current ?: return this
-    val key = remember { Any() }
-    DisposableEffect(state) {
-        onDispose {
-            // Un nouvel écran a déjà pu prendre la surface : on ne la libère que si elle est à nous.
-            if (state.owner === key) {
-                state.owner = null
-                state.bounds = null
-            }
-        }
+    val slot = remember(cornerRadius) { VideoSlot(cornerRadius) }
+    DisposableEffect(state, slot) {
+        state.slots.add(slot)
+        onDispose { state.slots.remove(slot) }
     }
     return this.onGloballyPositioned { coordinates ->
-        state.owner = key
-        state.cornerRadius = cornerRadius
         val rect = coordinates.boundsInRoot()
-        if (state.bounds != rect) state.bounds = rect
+        if (slot.bounds != rect) slot.bounds = rect
     }
 }
 

@@ -161,6 +161,14 @@ class ScreenshotTest {
         exo.removeListener(listener)
         // Même surface vidéo qu'en plein écran : le décodeur n'a pas à redémarrer.
         assertEquals(viewInFullscreen, playerViews())
+        // Et elle est bien à la place de l'aperçu (en haut à droite), pas rangée hors de l'écran.
+        val video = playerViews().single()
+        val pos = IntArray(2).also { video.getLocationInWindow(it) }
+        val screen = compose.activity.window.decorView
+        assert(pos[0] > screen.width / 2 && pos[1] >= 0 && pos[1] < screen.height / 2) {
+            "Vidéo hors de l'aperçu : x=${pos[0]} y=${pos[1]} ${video.width}x${video.height}"
+        }
+        assert(video.width in 1 until screen.width) { "Taille de la vidéo : ${video.width}x${video.height}" }
         assertEquals("France 2", controller.channel.value?.name)
         assertEquals(url, controller.player.currentUrl)
         assert(androidx.media3.common.Player.STATE_IDLE !in prepares) { "Flux arrêté au retour : $prepares" }
