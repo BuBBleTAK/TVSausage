@@ -36,7 +36,8 @@ fun CompactRow(
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(height).sunsetFocus(radius = 10.dp),
+        modifier = modifier.fillMaxWidth().height(height).sunsetFocus(radius = 10.dp)
+            .touchClick(onLongClick = onLongClick, onClick = onClick),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) SurfaceHigh else Color.Transparent,

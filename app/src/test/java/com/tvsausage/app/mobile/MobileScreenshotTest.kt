@@ -42,6 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.unit.dp
 
 /**
  * Version mobile, à la taille d'un Pixel 8 Pro (448 × 997 dp, xxhdpi) ; lecteurs en paysage.
@@ -101,6 +102,30 @@ class MobileScreenshotTest {
 
     private fun channelId(name: String) = runBlocking {
         app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == name }.id
+    }
+
+    /** Ajout de playlist au doigt : le bouton « Xtream Codes » affiche les champs du compte. */
+    @Test
+    fun addPlaylistTypeButtonsRespondToTouch() {
+        compose.setContent {
+            MobileTheme { com.tvsausage.app.ui.playlist.AddPlaylistScreen(onDone = {}, horizontalPadding = 20.dp) }
+        }
+        settle()
+        compose.onNode(hasText("Username")).assertDoesNotExist()
+        compose.onNode(hasText("Xtream Codes")).performClick()
+        settle(500)
+        compose.onNode(hasText("Username")).assertExists()
+        capture("m11-ajout-playlist")
+    }
+
+    /** Réglages au doigt : la confirmation de suppression apparaît (bouton TV rendu tactile). */
+    @Test
+    fun settingsButtonsRespondToTouch() {
+        home(3)
+        settle()
+        compose.onNode(hasText("Delete")).performClick()
+        settle(500)
+        compose.onNode(hasText("Delete")).assertDoesNotExist()
     }
 
     @Test
@@ -200,6 +225,14 @@ class MobileScreenshotTest {
         compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(100f, 100f)) }
         settle(800)
         compose.onNode(hasText("France 2")).assertDoesNotExist()
+        // Panneau Audio : ses lignes réagissent au doigt (la seule ligne referme le panneau).
+        compose.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(100f, 100f)) }
+        settle(500)
+        compose.onNode(hasText("Audio")).performClick()
+        settle(800)
+        compose.onNode(hasText("No other track available")).performClick()
+        settle(800)
+        compose.onNode(hasText("No other track available")).assertDoesNotExist()
     }
 
     @Test
