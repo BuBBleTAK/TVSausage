@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
@@ -122,6 +123,15 @@ class ScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(2500)
         capture("1-tv-en-direct")
+    }
+
+    /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
+    @Test
+    fun startupOpensRail() {
+        home(1)
+        settle()
+        compose.onNode(hasText("TVSausage")).assertExists()
+        compose.onAllNodes(hasText("Movies") and isFocused()).assertCountEquals(1)
     }
 
     @Test
@@ -387,11 +397,10 @@ class ScreenshotTest {
     }
 
     /** TV : barre (▶), liste des chaînes (◀), panneau Audio — un seul Retour ferme chacun. */
-    /** Liste des chaînes du lecteur : programme en cours à droite, résumé et incrustation à gauche. */
+    /** Liste des chaînes du lecteur : programme en cours à gauche, résumé à droite. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun liveChannelListWithPreview() {
-        com.tvsausage.app.ui.player.pipVideoEnabled = false
         val tf1 = runBlocking {
             app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
         }
@@ -401,7 +410,7 @@ class ScreenshotTest {
         settle(1500)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         settle(1000)
-        // Chaîne en cours sélectionnée : pas d'incrustation, simple mention.
+        // Chaîne en cours sélectionnée : mention dans le résumé.
         compose.onNode(hasText("Now playing")).assertExists()
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         settle(1500)

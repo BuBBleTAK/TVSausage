@@ -41,16 +41,7 @@ data class TrackOption(
  * suffit pour lancer la lecture) et repli automatique sur un décodeur logiciel.
  */
 @OptIn(UnstableApi::class)
-/**
- * [muted] : lecteur d'incrustation (PiP) sans son ; il ne demande pas le focus audio
- * pour ne jamais couper ni baisser le son de la chaîne regardée en fond.
- */
-class TvPlayer(
-    context: Context,
-    private val http: OkHttpClient,
-    live: Boolean = true,
-    muted: Boolean = false,
-) {
+class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean = true) {
 
     private val trackNames = DefaultTrackNameProvider(context.resources)
 
@@ -61,15 +52,6 @@ class TvPlayer(
     private val trackSelector = DefaultTrackSelector(context).apply {
         parameters = buildUponParameters()
             .setPreferredAudioLanguage(Locale.getDefault().language)
-            .apply {
-                if (muted) {
-                    // Incrustation : ni son ni sous-titres décodés, et une qualité réduite
-                    // pour ménager le débit et le décodeur de la chaîne principale.
-                    setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                    setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    setMaxVideoSizeSd()
-                }
-            }
             .build()
     }
 
@@ -105,9 +87,8 @@ class TvPlayer(
         .apply {
             setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                /* handleAudioFocus = */ !muted,
+                /* handleAudioFocus = */ true,
             )
-            if (muted) volume = 0f
             playWhenReady = true
         }
 

@@ -47,6 +47,7 @@ import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
+import androidx.tv.material3.rememberDrawerState
 import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
 import com.tvsausage.app.data.PlaylistRepository
@@ -121,6 +122,21 @@ fun HomeScreen(
         runCatching { groupsFocus.requestFocus() }
     }
 
+    // Rail déplié dès qu'il a le focus. Géré ici plutôt que laissé au seul NavigationDrawer :
+    // au premier lancement, le focus initial y arrivait sans que le rail se déplie.
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(drawerHasFocus) {
+        drawerState.setValue(if (drawerHasFocus) DrawerValue.Open else DrawerValue.Closed)
+    }
+    // Au lancement de l'app (pas au retour d'un lecteur), on part du rail, sur la section en cours.
+    var startupFocusDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (startupFocusDone) return@LaunchedEffect
+        startupFocusDone = true
+        drawerFocus.requestFocusSoon()
+        if (drawerHasFocus) drawerState.setValue(DrawerValue.Open)
+    }
+
     // Retour : contenu → groupes → rail → Android quitte l'app.
     BackHandler(enabled = !drawerHasFocus) {
         if (groupsState.contentFocused) groupsState.open() else runCatching { drawerFocus.requestFocus() }
@@ -128,6 +144,7 @@ fun HomeScreen(
 
     NavigationDrawer(
         modifier = Modifier.fillMaxSize(),
+        drawerState = drawerState,
         drawerContent = { value ->
             Column(
                 Modifier

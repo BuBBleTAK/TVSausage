@@ -9,8 +9,8 @@ import com.tvsausage.app.data.db.ProgrammeEntity
 import com.tvsausage.app.player.LiveController
 import com.tvsausage.app.player.PlaybackStatus
 import com.tvsausage.app.player.TrackOption
-import com.tvsausage.app.player.TvPlayer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,7 +53,7 @@ class PlayerViewModel(
         if (key == null) flowOf(emptyList()) else epg.upcoming(playlistId, key, limit = 2)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // --- Liste des chaînes du lecteur : programme en cours et incrustation (PiP) muette ---
+    // --- Liste des chaînes du lecteur : programme en cours et résumé de la chaîne sélectionnée ---
 
     /** Programme en cours de chaque chaîne (clé EPG → programme), pour la liste. */
     val nowPlaying: StateFlow<Map<String, ProgrammeEntity>> =
@@ -61,7 +61,7 @@ class PlayerViewModel(
 
     fun channelKey(channel: ChannelItem): String? = epg.channelKey(channel)
 
-    /** Chaîne sélectionnée dans la liste (panneau de gauche : résumé + incrustation). */
+    /** Chaîne sélectionnée dans la liste (panneau de résumé). */
     private val _listFocused = MutableStateFlow<ChannelItem?>(null)
     val listFocused: StateFlow<ChannelItem?> = _listFocused.asStateFlow()
 
@@ -71,49 +71,22 @@ class PlayerViewModel(
         if (key == null) flowOf(emptyList()) else epg.upcoming(playlistId, key, limit = 2)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private var pipCreated = false
+    private var epgJob: Job? = null
 
-    /** Second lecteur, muet, pour l'incrustation : le son reste celui de la chaîne en fond. */
-    val pip: TvPlayer by lazy {
-        pipCreated = true
-        TvPlayer(container.appContext, container.http, live = true, muted = true)
-    }
-
-    private val _pipState = MutableStateFlow(PipState.LOADING)
-    val pipState: StateFlow<PipState> = _pipState.asStateFlow()
-
-    private var pipJob: kotlinx.coroutines.Job? = null
-
-    /**
-     * Sélection d'une chaîne dans la liste : ses infos tout de suite, son incrustation
-     * après un court arrêt. Pas d'incrustation pour la chaîne déjà regardée.
-     */
+    /** Sélection dans la liste : résumé tout de suite, guide court chargé après un court arrêt. */
     fun onListFocused(channel: ChannelItem) {
         if (_listFocused.value?.id == channel.id) return
         _listFocused.value = channel
-        _pipState.value = PipState.LOADING
-        pipJob?.cancel()
-        // Arrêt immédiat : pas d'image de la chaîne précédente, et rien à décoder pendant le défilement.
-        if (pipCreated) pip.stop()
-        pipJob = viewModelScope.launch {
-            delay(PIP_DELAY_MS)
-            launch { epg.ensureShortEpg(playlistId, channel) }
-            if (channel.id == controller.channel.value?.id) return@launch
-            pip.play(channel.streamUrl, channel.userAgent, channel.referrer, forceHls = false)
+        epgJob?.cancel()
+        epgJob = viewModelScope.launch {
+            delay(EPG_DELAY_MS)
+            epg.ensureShortEpg(playlistId, channel)
         }
     }
 
-    fun stopPip() {
-        pipJob?.cancel()
+    fun clearListFocus() {
+        epgJob?.cancel()
         _listFocused.value = null
-        _pipState.value = PipState.LOADING
-        if (pipCreated) pip.stop()
-    }
-
-    fun onPipState(state: PipState) { _pipState.value = state }
-
-    override fun onCleared() {
-        if (pipCreated) pip.release()
     }
 
     init {
@@ -157,8 +130,6 @@ class PlayerViewModel(
 
     companion object {
         private const val ZAP_DEBOUNCE_MS = 350L
-        private const val PIP_DELAY_MS = 500L
+        private const val EPG_DELAY_MS = 400L
     }
 }
-
-enum class PipState { LOADING, READY, FAILED }

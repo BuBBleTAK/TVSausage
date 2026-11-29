@@ -6,12 +6,8 @@ import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.ViewGroup
-import android.view.LayoutInflater
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.media3.common.PlaybackException
 import androidx.tv.material3.LocalContentColor
 import com.tvsausage.app.ui.components.CompactRow
 import androidx.activity.compose.BackHandler
@@ -128,8 +124,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     }
     // Sans panneau ouvert, le focus revient sur l'écran (qui reçoit alors les flèches et OK).
     LaunchedEffect(overlay) { if (overlay == Overlay.NONE) rootFocus.requestFocusSoon() }
-    // L'incrustation ne tourne que tant que la liste des chaînes est affichée.
-    LaunchedEffect(overlay) { if (overlay != Overlay.CHANNELS) vm.stopPip() }
+    LaunchedEffect(overlay) { if (overlay != Overlay.CHANNELS) vm.clearListFocus() }
 
     // Retour à l'accueil Android : on coupe le son ; au retour, on recale sur le direct.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -137,7 +132,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
         var stopped = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause(); vm.stopPip(); overlay = Overlay.NONE }
+                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause() }
                 Lifecycle.Event.ON_START -> if (stopped) { stopped = false; vm.controller.resume() }
                 else -> Unit
             }
@@ -370,9 +365,8 @@ private fun InfoBanner(
 }
 
 /**
- * Liste des chaînes pendant la lecture : à droite, la liste compacte et transparente
- * avec le programme en cours ; à gauche, le résumé du programme de la chaîne
- * sélectionnée et son incrustation vidéo muette (le son reste celui de la chaîne en fond).
+ * Liste des chaînes pendant la lecture : à gauche, la liste compacte et transparente
+ * avec le programme en cours ; à droite, le résumé du programme de la chaîne sélectionnée.
  */
 @Composable
 private fun ChannelOverlay(
@@ -385,20 +379,9 @@ private fun ChannelOverlay(
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val focused by vm.listFocused.collectAsStateWithLifecycle()
     val programmes by vm.listFocusedProgrammes.collectAsStateWithLifecycle()
-    val pipState by vm.pipState.collectAsStateWithLifecycle()
     val currentId = channels.getOrNull(currentIndex)?.id
 
     Box(Modifier.fillMaxSize()) {
-        focused?.let { channel ->
-            ChannelPreviewPanel(
-                vm = vm,
-                channel = channel,
-                isCurrent = channel.id == currentId,
-                pipState = pipState,
-                programmes = programmes,
-                modifier = Modifier.align(Alignment.CenterStart),
-            )
-        }
         ChannelListPanel(
             channels = channels,
             currentIndex = currentIndex,
@@ -407,8 +390,16 @@ private fun ChannelOverlay(
             onSelect = onSelect,
             onToggleFavorite = vm::toggleFavorite,
             onClose = onClose,
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier.align(Alignment.CenterStart),
         )
+        focused?.let { channel ->
+            ChannelSummaryPanel(
+                channel = channel,
+                isCurrent = channel.id == currentId,
+                programmes = programmes,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
     }
 }
 
@@ -433,7 +424,7 @@ private fun ChannelListPanel(
     }
     Column(
         modifier
-            // ▶ referme la liste (elle « repart » vers la droite).
+            // ▶ referme la liste.
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) {
                     onClose(); true
@@ -493,94 +484,45 @@ private fun ChannelListPanel(
     }
 }
 
+/** Résumé du programme en cours (et du suivant) de la chaîne sélectionnée dans la liste. */
 @Composable
-private fun ChannelPreviewPanel(
-    vm: PlayerViewModel,
+private fun ChannelSummaryPanel(
     channel: ChannelItem,
     isCurrent: Boolean,
-    pipState: PipState,
     programmes: List<ProgrammeEntity>,
     modifier: Modifier,
 ) {
     Column(
         modifier
-            .width(400.dp)
+            .width(420.dp)
             .fillMaxHeight()
             .background(PanelBackground)
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isCurrent) {
-                ChannelLogo(channel.logo, channel.name, size = 56.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(channel.logo, channel.name, size = 44.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
                 Text(
-                    stringResource(R.string.pip_current_channel),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFBBBBC8),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                    channel.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            } else {
-                PipVideo(vm, Modifier.fillMaxSize())
-                if (pipState != PipState.READY) {
+                if (isCurrent) {
                     Text(
-                        stringResource(if (pipState == PipState.FAILED) R.string.player_error_final else R.string.loading),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFBBBBC8),
+                        stringResource(R.string.pip_current_channel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Brand,
                     )
                 }
             }
         }
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelLogo(channel.logo, channel.name, size = 36.dp)
-            Spacer(Modifier.width(12.dp))
-            Text(
-                channel.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         NowNext(
             programmes = programmes,
-            descriptionLines = 7,
-            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+            descriptionLines = 10,
+            modifier = Modifier.padding(top = 18.dp).fillMaxWidth(),
         )
     }
-}
-
-/** Désactivable pour les captures d'écran de test (Robolectric ne sait pas dessiner une TextureView). */
-internal var pipVideoEnabled = true
-
-/** Vidéo d'incrustation : TextureView, pour s'afficher au-dessus de la vidéo plein écran. */
-@Composable
-private fun PipVideo(vm: PlayerViewModel, modifier: Modifier) {
-    if (!pipVideoEnabled) return
-    val pipExo = vm.pip.exoPlayer
-    DisposableEffect(pipExo) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() = vm.onPipState(PipState.READY)
-            override fun onPlayerError(error: PlaybackException) = vm.onPipState(PipState.FAILED)
-        }
-        pipExo.addListener(listener)
-        onDispose { pipExo.removeListener(listener) }
-    }
-    AndroidView(
-        factory = { ctx ->
-            (LayoutInflater.from(ctx).inflate(R.layout.pip_player_view, null) as PlayerView).apply {
-                isFocusable = false
-                isFocusableInTouchMode = false
-                setKeepContentOnPlayerReset(false)
-                player = pipExo
-            }
-        },
-        onRelease = { it.player = null },
-        modifier = modifier,
-    )
 }
