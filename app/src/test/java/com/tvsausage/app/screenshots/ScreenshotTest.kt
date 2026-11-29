@@ -156,22 +156,31 @@ class ScreenshotTest {
         capture("5-fiche-serie")
     }
 
-    /** Régression : passer d'un onglet à l'autre ne doit pas renvoyer le focus vers la liste. */
+    /** ◀ depuis la première affiche : la colonne des groupes se redéploie et prend le focus. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
-    fun switchingTabsKeepsFocusOnTabs() {
-        home(0)
+    fun leftFromPosterOpensGroups() {
+        home(1)
         settle()
-        focusable("TF1") // lance l'aperçu, comme quand on parcourt les chaînes
-        settle(1500)
-        focusable("Movies")
-        settle(1500)
-        compose.onNode(hasText("Movies") and isFocused()).assertExists()
-        focusable("Series")
-        settle(1500)
-        compose.onNode(hasText("Series") and isFocused()).assertExists()
-        focusable("Live TV")
-        settle(1500)
-        compose.onNode(hasText("Live TV") and isFocused()).assertExists()
+        focusable("Inception (2010)")
+        settle(800)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(800)
+        compose.onNode(hasText("All movies") and isFocused()).assertExists()
+        capture("2b-films-groupes")
+    }
+
+    /** Retour depuis le contenu : le rail de navigation se déplie avec ses libellés. */
+    @Test
+    fun backOpensNavigationRail() {
+        home(1)
+        settle()
+        focusable("Inception (2010)")
+        settle(800)
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(1000)
+        compose.onNode(hasText("Settings")).assertExists()
+        capture("2c-films-menu")
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -205,18 +214,5 @@ class ScreenshotTest {
         settle(1000)
         compose.onNode(hasText("Subtitles")).assertExists()
         capture("7-lecteur-film")
-    }
-
-    /** Régression : ▲ depuis une affiche de droite revient sur l'onglet Films, pas sur Paramètres. */
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun upArrowReturnsToCurrentTab() {
-        home(1)
-        settle()
-        focusable("Dune") // affiche la plus à droite de la première rangée
-        settle(800)
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        settle(800)
-        compose.onNode(hasText("Movies") and isFocused()).assertExists()
     }
 }

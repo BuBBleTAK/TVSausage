@@ -16,6 +16,13 @@ import androidx.media3.ui.PlayerView
 import com.tvsausage.app.player.PlaybackStatus
 import com.tvsausage.app.ui.components.NowNext
 import com.tvsausage.app.ui.components.requestFocusSoon
+import android.view.ViewGroup
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import com.tvsausage.app.ui.components.GroupEntry
+import com.tvsausage.app.ui.components.GroupsColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +78,7 @@ fun LiveScreen(
     vm: LiveViewModel,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
+    groupsFocus: FocusRequester,
 ) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
@@ -79,7 +87,7 @@ fun LiveScreen(
         playlists == null -> CenteredMessage(stringResource(R.string.loading))
         playlists!!.isEmpty() || playlistId == PlaylistRepository.NO_PLAYLIST ->
             WelcomeScreen(vm = vm, onAddPlaylist = onAddPlaylist)
-        else -> ChannelBrowser(vm = vm, playlistId = playlistId, onPlay = onPlay)
+        else -> ChannelBrowser(vm = vm, playlistId = playlistId, onPlay = onPlay, groupsFocus = groupsFocus)
     }
 }
 
@@ -128,17 +136,20 @@ private fun WelcomeScreen(vm: LiveViewModel, onAddPlaylist: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ChannelBrowser(
     vm: LiveViewModel,
     playlistId: Long,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
+    groupsFocus: FocusRequester,
 ) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val selectedGroup by vm.selectedGroup.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val focused by vm.focused.collectAsStateWithLifecycle()
+    var groupsHaveFocus by remember { mutableStateOf(false) }
 
     // Retour du plein écran → on se recale (avant de composer la liste, pour le focus) ;
     // sortie de l'écran TV → on coupe l'aperçu.
@@ -160,169 +171,187 @@ private fun ChannelBrowser(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    val allLabel = stringResource(R.string.group_all)
+    val favLabel = stringResource(R.string.group_favorites)
+    val otherLabel = stringResource(R.string.group_uncategorized)
+    val entries = groups.map { group ->
+        val label = when (group.key) {
+            GroupKey.ALL -> allLabel
+            GroupKey.FAVORITES -> favLabel
+            else -> group.name?.ifEmpty { null } ?: otherLabel
+        }
+        GroupEntry(group.key, label, group.count, starred = group.key == GroupKey.FAVORITES)
+    }
+    val selectedLabel = entries.firstOrNull { it.key == selectedGroup }?.label.orEmpty()
+
     Row(Modifier.fillMaxSize()) {
-        // Colonne des groupes : le simple fait de passer dessus change la liste des chaînes.
-        LazyColumn(
-            modifier = Modifier.width(200.dp).fillMaxHeight().focusRestorer(),
-            contentPadding = PaddingValues(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            itemsIndexed(groups, key = { _, g -> g.key }) { _, group ->
-                val name = when (group.key) {
-                    GroupKey.ALL -> stringResource(R.string.group_all)
-                    GroupKey.FAVORITES -> stringResource(R.string.group_favorites)
-                    else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
+        GroupsColumn(
+            groups = entries,
+            selectedKey = selectedGroup,
+            expanded = groupsHaveFocus,
+            onSelect = vm::selectGroup,
+            onFocusInside = { groupsHaveFocus = it },
+            focusRequester = groupsFocus,
+        )
+        // ◀ depuis la liste des chaînes : retour dans les groupes (qui se redéploient).
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .focusProperties {
+                    exit = { direction -> if (direction == FocusDirection.Left) groupsFocus else FocusRequester.Default }
                 }
-                CompactRow(
-                    selected = group.key == selectedGroup,
-                    onClick = { vm.selectGroup(group.key) },
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
-                ) {
-                    if (group.key == GroupKey.FAVORITES) {
-                        Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
+                .focusGroup(),
+        ) {
+            // En haut : programme de la chaîne survolée à gauche, aperçu vidéo à droite.
+            Row(Modifier.fillMaxWidth().height(250.dp).padding(start = 40.dp, end = 32.dp, top = 24.dp)) {
+                ChannelInfo(vm, focused, Modifier.weight(1f).fillMaxHeight())
+                Spacer(Modifier.width(24.dp))
+                PreviewVideo(vm, Modifier.fillMaxHeight().aspectRatio(16f / 9f))
+            }
+            val list = channels
+            Row(
+                Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, top = 14.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(selectedLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (!list.isNullOrEmpty()) {
+                    val index = list.indexOfFirst { it.id == focused?.id }
                     Text(
-                        name,
+                        "${if (index >= 0) index + 1 else "–"} / ${list.size}",
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        group.count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            val list = channels
-            when {
-                list == null -> CenteredMessage(stringResource(R.string.loading))
-                list.isEmpty() -> CenteredMessage(
-                    if (selectedGroup == GroupKey.FAVORITES) stringResource(R.string.hint_favorite)
-                    else stringResource(R.string.no_channels),
-                )
-                else -> ChannelList(
-                    channels = list,
-                    groupKey = selectedGroup,
-                    restoreChannelId = vm.lastPlayedChannelId,
-                    shouldRestoreFocus = vm::consumeFocusRestore,
-                    nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
-                    onFocused = vm::onChannelFocused,
-                    onToggleFavorite = vm::toggleFavorite,
-                    onClick = { channel ->
-                        if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
-                    },
-                )
+            Box(Modifier.weight(1f).fillMaxWidth().padding(start = 30.dp, end = 22.dp)) {
+                when {
+                    list == null -> CenteredMessage(stringResource(R.string.loading))
+                    list.isEmpty() -> CenteredMessage(
+                        if (selectedGroup == GroupKey.FAVORITES) stringResource(R.string.hint_favorite)
+                        else stringResource(R.string.no_channels),
+                    )
+                    else -> ChannelList(
+                        channels = list,
+                        groupKey = selectedGroup,
+                        restoreChannelId = vm.lastPlayedChannelId,
+                        shouldRestoreFocus = vm::consumeFocusRestore,
+                        nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
+                        onFocused = vm::onChannelFocused,
+                        onToggleFavorite = vm::toggleFavorite,
+                        onClick = { channel ->
+                            if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
+                        },
+                    )
+                }
             }
         }
-        Spacer(Modifier.width(20.dp))
-        PreviewPanel(vm, Modifier.weight(0.9f).fillMaxHeight())
     }
 }
 
-/** Aperçu vidéo de la chaîne survolée, avec le programme en cours, son résumé et la suite. */
+/** Chaîne survolée : logo, nom, programme en cours (horaires, progression, résumé) et suivant. */
+@Composable
+private fun ChannelInfo(vm: LiveViewModel, channel: ChannelItem?, modifier: Modifier) {
+    val programmes by vm.focusedProgrammes.collectAsStateWithLifecycle()
+    val playing by vm.controller.channel.collectAsStateWithLifecycle()
+    val epgLoading by vm.epgLoading.collectAsStateWithLifecycle()
+    Column(modifier) {
+        if (channel == null) {
+            Text(
+                stringResource(R.string.preview_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(channel.logo, channel.name, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                channel.name,
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        NowNext(
+            programmes = programmes,
+            descriptionLines = 4,
+            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            when {
+                epgLoading -> stringResource(R.string.epg_loading)
+                playing?.id == channel.id -> stringResource(R.string.preview_ok_fullscreen)
+                else -> stringResource(R.string.preview_ok_preview)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Aperçu vidéo de la chaîne lancée avec OK (il ne suit pas le survol). */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PreviewPanel(vm: LiveViewModel, modifier: Modifier) {
-    val focused by vm.focused.collectAsStateWithLifecycle()
+private fun PreviewVideo(vm: LiveViewModel, modifier: Modifier) {
     val playing by vm.controller.channel.collectAsStateWithLifecycle()
     val status by vm.controller.status.collectAsStateWithLifecycle()
-    val programmes by vm.focusedProgrammes.collectAsStateWithLifecycle()
-    val epgLoading by vm.epgLoading.collectAsStateWithLifecycle()
-
-    Column(modifier.padding(vertical = 8.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        useController = false
-                        setShutterBackgroundColor(AndroidColor.BLACK)
-                        setKeepContentOnPlayerReset(false)
-                        player = vm.controller.player.exoPlayer
-                    }
-                },
-                onRelease = { it.player = null },
-                modifier = Modifier.fillMaxSize(),
-            )
-            val label = when {
-                playing == null -> stringResource(R.string.preview_hint)
-                status == PlaybackStatus.LOADING -> stringResource(R.string.loading)
-                status == PlaybackStatus.RETRYING -> stringResource(R.string.player_error)
-                status == PlaybackStatus.FAILED -> stringResource(R.string.player_error_final)
-                else -> null
-            }
-            if (label != null) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-            // Nom de la chaîne en aperçu, en haut à gauche de la vidéo.
-            playing?.let {
-                Text(
-                    it.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .background(Color(0xAA000000), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    setShutterBackgroundColor(AndroidColor.BLACK)
+                    setKeepContentOnPlayerReset(false)
+                    player = vm.controller.player.exoPlayer
+                }
+            },
+            onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize(),
+        )
+        val label = when {
+            playing == null -> stringResource(R.string.preview_hint)
+            status == PlaybackStatus.LOADING -> stringResource(R.string.loading)
+            status == PlaybackStatus.RETRYING -> stringResource(R.string.player_error)
+            status == PlaybackStatus.FAILED -> stringResource(R.string.player_error_final)
+            else -> null
         }
-        val channel = focused
-        if (channel != null) {
-            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                ChannelLogo(channel.logo, channel.name, size = 40.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    channel.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            NowNext(
-                programmes = programmes,
-                descriptionLines = 6,
-                modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-            )
+        if (label != null) {
             Text(
-                stringResource(if (playing?.id == channel.id) R.string.preview_ok_fullscreen else R.string.preview_ok_preview),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                modifier = Modifier.padding(16.dp),
             )
         }
-        if (epgLoading) {
-            Spacer(Modifier.weight(1f))
+        playing?.let {
             Text(
-                stringResource(R.string.epg_loading),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                it.name,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .background(Color(0xAA000000), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@kotlin.OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ChannelList(
     channels: List<ChannelItem>,

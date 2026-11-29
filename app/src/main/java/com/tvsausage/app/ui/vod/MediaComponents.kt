@@ -72,6 +72,19 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                // Note en pastille, en bas à gauche de l'affiche.
+                item.rating?.let {
+                    Text(
+                        String.format(java.util.Locale.US, "%.1f", it),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .background(com.tvsausage.app.ui.theme.Brand, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
             }
         }
         Text(

@@ -1,6 +1,10 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,47 +15,62 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
 import com.tvsausage.app.R
 import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
-import com.tvsausage.app.ui.components.CompactRow
+import com.tvsausage.app.ui.components.GroupEntry
+import com.tvsausage.app.ui.components.GroupsColumn
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
-import kotlinx.coroutines.delay
+import com.tvsausage.app.ui.theme.Background
+import java.util.Locale
 
-/** Films ou séries : catégories à gauche, affiches à droite, résumé de l'affiche survolée en haut. */
+/**
+ * Films ou séries : groupes repliables à gauche, grand aperçu de l'élément survolé
+ * en haut (image de fond, résumé, casting), affiches en rangées en dessous.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
+fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFocus: FocusRequester) {
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val selected by vm.selectedGroup.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
+    val focusedId by vm.focusedId.collectAsStateWithLifecycle()
+    var groupsHaveFocus by remember { mutableStateOf(false) }
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         CenteredMessage(stringResource(R.string.welcome_text))
@@ -62,91 +81,154 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit) {
         return
     }
 
+    val allLabel = stringResource(if (vm.kind == MediaKind.VOD) R.string.group_all_movies else R.string.group_all_series)
+    val recentLabel = stringResource(R.string.group_recent)
+    val continueLabel = stringResource(R.string.group_continue)
+    val otherLabel = stringResource(R.string.group_uncategorized)
+    val entries = groups.map { group ->
+        val label = when (group.key) {
+            GroupKey.ALL -> allLabel
+            GroupKey.RECENT -> recentLabel
+            GroupKey.CONTINUE -> continueLabel
+            else -> group.name?.ifEmpty { null } ?: otherLabel
+        }
+        GroupEntry(group.key, label, group.count)
+    }
+    val selectedLabel = entries.firstOrNull { it.key == selected }?.label.orEmpty()
+
     Row(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.width(220.dp).fillMaxHeight().focusRestorer(),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(groups, key = { it.key }) { group ->
-                val name = when (group.key) {
-                    GroupKey.ALL -> stringResource(R.string.group_all_media)
-                    GroupKey.RECENT -> stringResource(R.string.group_recent)
-                    GroupKey.CONTINUE -> stringResource(R.string.group_continue)
-                    else -> group.name?.ifEmpty { null } ?: stringResource(R.string.group_uncategorized)
+        GroupsColumn(
+            groups = entries,
+            selectedKey = selected,
+            expanded = groupsHaveFocus,
+            onSelect = vm::selectGroup,
+            onFocusInside = { groupsHaveFocus = it },
+            focusRequester = groupsFocus,
+        )
+        // ◀ depuis la première colonne d'affiches : retour dans les groupes (qui se redéploient).
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .focusProperties {
+                    exit = { direction -> if (direction == FocusDirection.Left) groupsFocus else FocusRequester.Default }
                 }
-                CompactRow(
-                    selected = group.key == selected,
-                    onClick = { vm.selectGroup(group.key) },
-                    modifier = Modifier.onFocusChanged { if (it.isFocused) vm.selectGroup(group.key) },
+                .focusGroup(),
+        ) {
+            HeroBackdrop(focused?.backdrop ?: focused?.poster)
+            Column(Modifier.fillMaxSize()) {
+                HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
+                val list = items
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    group.count?.let {
+                    Text(selectedLabel, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (!list.isNullOrEmpty()) {
+                        val index = list.indexOfFirst { it.id == focusedId }
                         Text(
-                            it.toString(),
-                            style = MaterialTheme.typography.labelSmall,
+                            "${if (index >= 0) index + 1 else "–"} / ${list.size}",
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-            }
-        }
-        Spacer(Modifier.width(24.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            SummaryHeader(focused, Modifier.fillMaxWidth().height(150.dp))
-            val list = items
-            when {
-                list == null -> CenteredMessage(stringResource(R.string.loading))
-                list.isEmpty() -> CenteredMessage(stringResource(R.string.no_items))
-                else -> PosterGrid(
-                    items = list,
-                    groupKey = selected,
-                    restoreId = vm.lastOpenedId,
-                    shouldRestoreFocus = vm::consumeFocusRestore,
-                    onFocused = vm::onFocused,
-                    onOpen = { id -> vm.onOpen(id); onOpen(id) },
-                )
+                when {
+                    list == null -> CenteredMessage(stringResource(R.string.loading))
+                    list.isEmpty() -> CenteredMessage(stringResource(R.string.no_items))
+                    else -> PosterGrid(
+                        items = list,
+                        groupKey = selected,
+                        restoreId = vm.lastOpenedId,
+                        shouldRestoreFocus = vm::consumeFocusRestore,
+                        onFocused = vm::onFocused,
+                        onOpen = { id -> vm.onOpen(id); onOpen(id) },
+                    )
+                }
             }
         }
     }
 }
 
+/** Image de fond du haut de l'écran, fondue vers la gauche et vers le bas. */
 @Composable
-private fun SummaryHeader(summary: MediaSummary?, modifier: Modifier) {
-    Column(modifier.padding(bottom = 12.dp)) {
+private fun HeroBackdrop(url: String?) {
+    if (url.isNullOrBlank()) return
+    Box(Modifier.fillMaxWidth().height(330.dp)) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopEnd,
+            modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxHeight(),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.horizontalGradient(
+                    0f to Background, 0.3f to Background, 0.62f to Background.copy(alpha = 0.55f), 1f to Color.Transparent,
+                ),
+            ),
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0.55f to Color.Transparent, 1f to Background),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun HeroInfo(summary: MediaSummary?, modifier: Modifier) {
+    Column(modifier) {
         if (summary == null) return@Column
         Text(
             summary.name,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val meta = metaLine(summary.year, summary.durationSecs, summary.rating, summary.genre)
-        if (meta.isNotEmpty()) {
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            summary.rating?.let {
+                Text(
+                    String.format(Locale.US, "%.1f", it),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier
+                        .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             Text(
-                meta,
+                metaLine(summary.year, summary.durationSecs, null, summary.genre),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
             )
         }
+        summary.cast?.let { CreditLine(stringResource(R.string.details_cast), it) }
+        summary.director?.let { CreditLine(stringResource(R.string.details_director), it) }
         summary.plot?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 3,
+                maxLines = 5,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.85f),
+                modifier = Modifier.padding(top = 10.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun CreditLine(label: String, value: String) {
+    Row(Modifier.padding(top = 4.dp)) {
+        Text(
+            "$label  ",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -175,10 +257,10 @@ private fun PosterGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 104.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp, start = 8.dp, end = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        columns = GridCells.Adaptive(minSize = 112.dp),
+        contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize().focusRestorer(),
     ) {
         itemsIndexed(items, key = { _, it -> it.id }) { index, item ->

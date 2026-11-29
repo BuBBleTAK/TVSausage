@@ -1,0 +1,102 @@
+package com.tvsausage.app.ui.components
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.tvsausage.app.ui.theme.Brand
+import com.tvsausage.app.ui.theme.SurfaceColor
+
+/** Une ligne de la colonne des groupes. */
+data class GroupEntry(val key: String, val label: String, val count: Int?, val starred: Boolean = false)
+
+/**
+ * Colonne des groupes / catégories. Elle se replie (largeur nulle) dès que le focus
+ * part dans le contenu, et se redéploie quand on y revient (◀ depuis le contenu).
+ * Elle reste composée même repliée, pour que le focus puisse y revenir.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun GroupsColumn(
+    groups: List<GroupEntry>,
+    selectedKey: String,
+    expanded: Boolean,
+    onSelect: (String) -> Unit,
+    onFocusInside: (Boolean) -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    width: Dp = 230.dp,
+) {
+    val animatedWidth by animateDpAsState(if (expanded) width else 0.dp, tween(180), label = "groups")
+    Box(
+        modifier
+            .width(animatedWidth)
+            .fillMaxHeight()
+            .clipToBounds()
+            .background(SurfaceColor),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .width(width)
+                .fillMaxHeight()
+                .onFocusChanged { onFocusInside(it.hasFocus) }
+                .focusRequester(focusRequester)
+                .focusRestorer(),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            items(groups, key = { it.key }) { group ->
+                CompactRow(
+                    selected = group.key == selectedKey,
+                    onClick = { onSelect(group.key) },
+                    modifier = Modifier.onFocusChanged { if (it.isFocused) onSelect(group.key) },
+                    height = 34.dp,
+                ) {
+                    if (group.starred) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = Brand, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        group.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    group.count?.let {
+                        Text(
+                            it.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

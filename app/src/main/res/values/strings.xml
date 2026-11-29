@@ -96,4 +96,6 @@
     <string name="preview_ok_preview">OK: preview this channel</string>
     <string name="preview_ok_fullscreen">OK again: full screen</string>
     <string name="vod_hint">◀▶ move along the progress bar · ▼ buttons · Back closes</string>
+    <string name="group_all_movies">All movies</string>
+    <string name="group_all_series">All series</string>
 </resources>

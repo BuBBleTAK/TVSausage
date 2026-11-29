@@ -32,6 +32,9 @@ data class MediaSummary(
     val plot: String?,
     val backdrop: String?,
     val durationSecs: Int?,
+    val cast: String? = null,
+    val director: String? = null,
+    val poster: String? = null,
 )
 
 /** Navigation dans les films ([MediaKind.VOD]) ou les séries ([MediaKind.SERIES]). */
@@ -45,6 +48,7 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
     val selectedGroup: StateFlow<String> = _selectedGroup
 
     private val _focusedId = MutableStateFlow<Long?>(null)
+    val focusedId: StateFlow<Long?> = _focusedId
 
     /** Id du dernier élément ouvert, pour redonner le focus au retour de la fiche. */
     var lastOpenedId: Long = -1L
@@ -98,10 +102,20 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
         when {
             id == null -> flowOf(null)
             kind == MediaKind.VOD -> media.movie(id).map { m ->
-                m?.let { MediaSummary(it.name, it.year, it.rating, it.genre, it.plot, it.backdrop, it.durationSecs) }
+                m?.let {
+                    MediaSummary(
+                        it.name, it.year, it.rating, it.genre, it.plot, it.backdrop, it.durationSecs,
+                        cast = it.cast, director = it.director, poster = it.poster,
+                    )
+                }
             }
             else -> media.series(id).map { s ->
-                s?.let { MediaSummary(it.name, it.year, it.rating, it.genre, it.plot, it.backdrop, null) }
+                s?.let {
+                    MediaSummary(
+                        it.name, it.year, it.rating, it.genre, it.plot, it.backdrop, null,
+                        cast = it.cast, director = it.director, poster = it.cover,
+                    )
+                }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)

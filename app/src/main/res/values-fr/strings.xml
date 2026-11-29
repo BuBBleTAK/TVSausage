@@ -95,4 +95,6 @@
     <string name="preview_ok_preview">OK : lancer l\'aperçu</string>
     <string name="preview_ok_fullscreen">OK à nouveau : plein écran</string>
     <string name="vod_hint">◀▶ se déplacer dans la barre de progression · ▼ boutons · Retour pour fermer</string>
+    <string name="group_all_movies">Tous les films</string>
+    <string name="group_all_series">Toutes les séries</string>
 </resources>
