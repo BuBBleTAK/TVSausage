@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.tvsausage.app.ui.components.touchClick
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -156,7 +157,9 @@ private fun LanguageOptions() {
                 onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) },
                 scale = ListItemDefaults.scale(focusedScale = 1f),
                 headlineContent = { Text(label) },
-                modifier = Modifier.width(420.dp),
+                modifier = Modifier.width(420.dp).touchClick {
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+                },
             )
         }
     }

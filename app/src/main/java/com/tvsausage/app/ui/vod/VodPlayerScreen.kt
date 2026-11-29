@@ -186,6 +186,12 @@ class VodPlayerViewModel(
         exo.seekTo(target.coerceAtMost(max))
     }
 
+    /** Position absolue (barre de progression tactile de la version mobile). */
+    fun seekTo(positionMs: Long) {
+        val max = durationMs.takeIf { it > 0 }?.minus(1_000) ?: positionMs
+        exo.seekTo(positionMs.coerceIn(0, max.coerceAtLeast(0)))
+    }
+
     fun next() {
         viewModelScope.launch { saveNow() }
         if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
@@ -210,7 +216,7 @@ class VodPlayerViewModel(
     }
 }
 
-private fun formatTime(ms: Long): String {
+internal fun formatTime(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600
     val m = (total % 3600) / 60

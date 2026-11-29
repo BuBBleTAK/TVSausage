@@ -1,5 +1,7 @@
 package com.tvsausage.app.player
 
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import android.os.SystemClock
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -45,6 +47,28 @@ class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean =
 
     private val trackNames = DefaultTrackNameProvider(context.resources)
 
+    /**
+     * Décodeur vidéo logiciel en priorité. Certains décodeurs matériels (puces Tensor des
+     * Pixel notamment) figent l'image des flux TV entrelacés (1080i) alors que le son continue :
+     * le décodeur logiciel du système les lit correctement. Pris en compte au prochain démarrage
+     * de flux (le choix du décodeur se fait à la préparation).
+     */
+    @Volatile
+    var preferSoftwareVideo = false
+
+    private val codecSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+        val infos = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
+        if (preferSoftwareVideo && MimeTypes.isVideo(mimeType)) infos.sortedByDescending { it.softwareOnly } else infos
+    }
+
+    /** Heure (horloge système) de la dernière image vidéo affichée : sert à détecter une image figée. */
+    @Volatile
+    private var lastVideoFrameAt = 0L
+
+    fun resetVideoWatch() { lastVideoFrameAt = SystemClock.elapsedRealtime() }
+
+    fun msSinceLastVideoFrame(): Long = SystemClock.elapsedRealtime() - lastVideoFrameAt
+
     /** URL en cours, pour ne pas relancer un flux déjà lu (aperçu → plein écran). */
     var currentUrl: String? = null
         private set
@@ -63,7 +87,7 @@ class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean =
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(
         context,
-        DefaultRenderersFactory(context).setEnableDecoderFallback(true),
+        DefaultRenderersFactory(context).setEnableDecoderFallback(true).setMediaCodecSelector(codecSelector),
     )
         .setTrackSelector(trackSelector)
         .setLoadControl(
@@ -110,6 +134,8 @@ class TvPlayer(context: Context, private val http: OkHttpClient, live: Boolean =
     val tracksVersion: StateFlow<Int> = _tracksVersion.asStateFlow()
 
     init {
+        // Appelé (sur le fil de lecture) pour chaque image sur le point d'être affichée.
+        exoPlayer.setVideoFrameMetadataListener { _, _, _, _ -> lastVideoFrameAt = SystemClock.elapsedRealtime() }
         exoPlayer.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 _tracksVersion.value++

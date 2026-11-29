@@ -189,3 +189,49 @@ interface MediaRefreshDao {
     @Query("SELECT DISTINCT tvgId FROM channels WHERE playlistId = :playlistId AND tvgId IS NOT NULL")
     fun channelTvgIds(playlistId: Long): List<String>
 }
+
+/** Films et séries favoris. */
+@Dao
+interface MediaFavoriteDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun add(favorite: MediaFavoriteEntity)
+
+    @Query("DELETE FROM media_favorites WHERE playlistId = :playlistId AND kind = :kind AND itemKey = :itemKey")
+    suspend fun remove(playlistId: Long, kind: String, itemKey: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM media_favorites WHERE playlistId = :playlistId AND kind = :kind AND itemKey = :itemKey)")
+    suspend fun isFavorite(playlistId: Long, kind: String, itemKey: String): Boolean
+
+    @Query("SELECT COUNT(*) FROM media_favorites WHERE playlistId = :playlistId AND kind = :kind")
+    fun observeCount(playlistId: Long, kind: String): Flow<Int>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM vod v JOIN media_favorites f ON f.playlistId = v.playlistId " +
+            "AND f.kind = 'VOD' AND f.itemKey = v.streamUrl WHERE v.id = :id)",
+    )
+    fun observeVodFavorite(id: Long): Flow<Boolean>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM series s JOIN media_favorites f ON f.playlistId = s.playlistId " +
+            "AND f.kind = 'SERIES' AND f.itemKey = s.seriesKey WHERE s.id = :id)",
+    )
+    fun observeSeriesFavorite(id: Long): Flow<Boolean>
+
+    /** Films favoris, du plus récemment ajouté au plus ancien. */
+    @Query(
+        "SELECT v.id, v.name, v.poster AS image, v.rating, v.year FROM vod v " +
+            "JOIN media_favorites f ON f.playlistId = v.playlistId AND f.kind = 'VOD' AND f.itemKey = v.streamUrl " +
+            "WHERE v.playlistId = :playlistId ORDER BY f.addedAt DESC",
+    )
+    fun observeVodFavorites(playlistId: Long): Flow<List<PosterItem>>
+
+    @Query(
+        "SELECT s.id, s.name, s.cover AS image, s.rating, s.year FROM series s " +
+            "JOIN media_favorites f ON f.playlistId = s.playlistId AND f.kind = 'SERIES' AND f.itemKey = s.seriesKey " +
+            "WHERE s.playlistId = :playlistId ORDER BY f.addedAt DESC",
+    )
+    fun observeSeriesFavorites(playlistId: Long): Flow<List<PosterItem>>
+
+    @Query("DELETE FROM media_favorites WHERE playlistId = :playlistId")
+    suspend fun deleteAll(playlistId: Long)
+}

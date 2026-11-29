@@ -73,10 +73,11 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
     val groups: StateFlow<List<MediaGroupRow>> = playlistId.flatMapLatest { id ->
         if (id == PlaylistRepository.NO_PLAYLIST) return@flatMapLatest flowOf(emptyList())
         val source = if (kind == MediaKind.VOD) media.vodGroups(id) else media.seriesGroups(id)
-        source.map { groups ->
+        combine(source, media.favoriteCount(id, kind)) { groups, favorites ->
             if (groups.isEmpty()) emptyList()
             else buildList {
                 add(MediaGroupRow(GroupKey.ALL, null, groups.sumOf { it.itemCount }))
+                add(MediaGroupRow(GroupKey.FAVORITES, null, favorites))
                 add(MediaGroupRow(GroupKey.CONTINUE, null, null))
                 add(MediaGroupRow(GroupKey.RECENT, null, null))
                 groups.forEach { add(MediaGroupRow(it.name, it.name, it.itemCount)) }
@@ -143,6 +144,11 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
      * Focus sur une affiche : on affiche ce qu'on a, puis on va chercher le résumé
      * (Xtream) après un court délai pour ne pas interroger le serveur à chaque pas.
      */
+    /** Appui long sur une affiche : ajoute ou retire des favoris ; [onResult] reçoit le nouvel état. */
+    fun toggleFavorite(id: Long, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onResult(media.toggleFavorite(kind, id)) }
+    }
+
     fun onFocused(id: Long) {
         if (_focusedId.value == id) return
         _focusedId.value = id

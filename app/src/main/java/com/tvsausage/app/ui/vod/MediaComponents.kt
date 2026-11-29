@@ -52,10 +52,11 @@ fun metaLine(year: Int?, durationSecs: Int?, rating: Double?, genre: String?): S
 }
 
 @Composable
-fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
     Column(modifier) {
         Card(
             onClick = onClick,
+            onLongClick = onLongClick,
             shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
             scale = CardDefaults.scale(focusedScale = 1.06f),
             // Focus : liseré rose et halo coloré (jamais d'ombre noire).

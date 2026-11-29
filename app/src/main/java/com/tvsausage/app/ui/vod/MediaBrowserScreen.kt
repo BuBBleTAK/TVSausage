@@ -1,5 +1,7 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.ui.platform.LocalContext
+import com.tvsausage.app.ui.components.showFavoriteToast
 import com.tvsausage.app.ui.components.SectionHeader
 import com.tvsausage.app.ui.components.SunsetTitle
 import com.tvsausage.app.ui.theme.GlassInk
@@ -105,6 +107,7 @@ fun MediaBrowserScreen(
     // ▲ depuis la première rangée d'affiches : la loupe (en haut à droite, hors de l'axe vertical).
     val searchFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         CenteredMessage(stringResource(R.string.welcome_text))
@@ -118,15 +121,17 @@ fun MediaBrowserScreen(
     val allLabel = stringResource(if (vm.kind == MediaKind.VOD) R.string.group_all_movies else R.string.group_all_series)
     val recentLabel = stringResource(R.string.group_recent)
     val continueLabel = stringResource(R.string.group_continue)
+    val favLabel = stringResource(R.string.group_favorites)
     val otherLabel = stringResource(R.string.group_uncategorized)
     val entries = groups.map { group ->
         val label = when (group.key) {
             GroupKey.ALL -> allLabel
             GroupKey.RECENT -> recentLabel
             GroupKey.CONTINUE -> continueLabel
+            GroupKey.FAVORITES -> favLabel
             else -> group.name?.ifEmpty { null } ?: otherLabel
         }
-        GroupEntry(group.key, label, group.count)
+        GroupEntry(group.key, label, group.count, starred = group.key == GroupKey.FAVORITES)
     }
     val selectedLabel = entries.firstOrNull { it.key == selected }?.label.orEmpty()
 
@@ -184,6 +189,7 @@ fun MediaBrowserScreen(
                         groupsState = groupsState,
                         firstItemFocus = firstItemFocus,
                         searchFocus = searchFocus,
+                        onLongPress = { id -> vm.toggleFavorite(id) { added -> showFavoriteToast(context, added) } },
                     )
                 }
             }
@@ -274,6 +280,7 @@ private fun PosterGrid(
     groupsState: GroupsState,
     firstItemFocus: FocusRequester,
     searchFocus: FocusRequester,
+    onLongPress: (Long) -> Unit = {},
 ) {
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
@@ -307,6 +314,7 @@ private fun PosterGrid(
             PosterCard(
                 item = item,
                 onClick = { onOpen(item.id) },
+                onLongClick = { onLongPress(item.id) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
                     .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     .leftOpensGroups(groupsState, enabled = index % columns == 0)

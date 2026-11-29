@@ -105,4 +105,9 @@
     <string name="search_hint">Type a title</string>
     <string name="search_no_results">No results</string>
     <string name="pip_current_channel">Now playing</string>
+    <string name="back">Back</string>
+    <string name="channel_previous">Previous channel</string>
+    <string name="channel_next">Next channel</string>
+    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_removed">Removed from favorites</string>
 </resources>

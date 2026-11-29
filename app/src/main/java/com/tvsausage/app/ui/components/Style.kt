@@ -43,7 +43,7 @@ fun PillButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.sunsetFocus(),
+        modifier = modifier.sunsetFocus().touchClick(enabled, onClick = onClick),
         enabled = enabled,
         shape = ButtonDefaults.shape(CircleShape),
         colors = ButtonDefaults.colors(

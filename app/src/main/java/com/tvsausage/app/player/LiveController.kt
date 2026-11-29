@@ -42,6 +42,44 @@ class LiveController(val player: TvPlayer) {
     val tracksVersion: StateFlow<Int> = _tracksVersion.asStateFlow()
 
     private var playJob: Job? = null
+    private var watchdogJob: Job? = null
+    private var stallRestarts = 0
+
+    /**
+     * Surveillance de l'image (activée par le lecteur plein écran du téléphone) : si la vidéo
+     * reste figée alors que la lecture avance, on rebascule sur le décodeur logiciel et on relance.
+     */
+    var stallWatchdog: Boolean = false
+        set(value) {
+            field = value
+            watchdogJob?.cancel()
+            if (value) watchdogJob = scope.launch { watchStalls() }
+        }
+
+    private suspend fun watchStalls() {
+        player.resetVideoWatch()
+        while (true) {
+            delay(1_000)
+            val exo = player.exoPlayer
+            val watching = _status.value == PlaybackStatus.PLAYING && exo.isPlaying && exo.videoFormat != null
+            if (!watching) { player.resetVideoWatch(); continue }
+            if (player.msSinceLastVideoFrame() < STALL_MS) continue
+            player.resetVideoWatch()
+            if (stallRestarts >= MAX_STALL_RESTARTS) continue
+            stallRestarts++
+            // Premier gel : décodeur logiciel pour la suite de la session ; ensuite, simple relance.
+            player.preferSoftwareVideo = true
+            restartStream()
+        }
+    }
+
+    private fun restartStream() {
+        if (_channel.value == null) return
+        playJob?.cancel()
+        player.stop()
+        _status.value = PlaybackStatus.LOADING
+        start()
+    }
     private var retryCount = 0
     private var forceHls = false
 
@@ -81,6 +119,7 @@ class LiveController(val player: TvPlayer) {
         }
         _status.value = PlaybackStatus.LOADING
         retryCount = 0
+        stallRestarts = 0
         forceHls = false
         playJob?.cancel()
         playJob = scope.launch {
@@ -158,5 +197,7 @@ class LiveController(val player: TvPlayer) {
     companion object {
         private const val RETRY_DELAY_MS = 1_500L
         private const val MAX_RETRIES = 4
+        private const val STALL_MS = 3_000L
+        private const val MAX_STALL_RESTARTS = 2
     }
 }

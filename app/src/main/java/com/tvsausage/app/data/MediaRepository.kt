@@ -3,7 +3,9 @@ package com.tvsausage.app.data
 import androidx.room.withTransaction
 import com.tvsausage.app.data.db.AppDatabase
 import com.tvsausage.app.data.db.EpisodeEntity
+import com.tvsausage.app.data.db.MediaFavoriteEntity
 import com.tvsausage.app.data.db.MediaGroupEntity
+import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PlaylistType
 import com.tvsausage.app.data.db.PosterItem
 import com.tvsausage.app.data.db.SeriesEntity
@@ -22,6 +24,7 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
     private val seriesDao = db.seriesDao()
     private val progressDao = db.progressDao()
     private val playlistDao = db.playlistDao()
+    private val favoriteDao = db.mediaFavoriteDao()
 
     // --- Films -----------------------------------------------------------------------------
 
@@ -31,6 +34,7 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
         GroupKey.ALL -> vodDao.observeAll(playlistId)
         GroupKey.RECENT -> vodDao.observeRecent(playlistId)
         GroupKey.CONTINUE -> vodDao.observeInProgress(playlistId)
+        GroupKey.FAVORITES -> favoriteDao.observeVodFavorites(playlistId)
         else -> vodDao.observeGroup(playlistId, group)
     }
 
@@ -49,6 +53,33 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
         )
     }
 
+    // --- Favoris (films et séries) ---------------------------------------------------------
+
+    fun favoriteCount(playlistId: Long, kind: String): Flow<Int> = favoriteDao.observeCount(playlistId, kind)
+
+    fun isFavorite(kind: String, id: Long): Flow<Boolean> =
+        if (kind == MediaKind.VOD) favoriteDao.observeVodFavorite(id) else favoriteDao.observeSeriesFavorite(id)
+
+    /** Ajoute ou retire un film / une série des favoris ; renvoie le nouvel état. */
+    suspend fun toggleFavorite(kind: String, id: Long): Boolean = withContext(Dispatchers.IO) {
+        val (playlistId, key) = if (kind == MediaKind.VOD) {
+            val movie = vodDao.get(id) ?: return@withContext false
+            movie.playlistId to movie.streamUrl
+        } else {
+            val series = seriesDao.get(id) ?: return@withContext false
+            series.playlistId to series.seriesKey
+        }
+        if (favoriteDao.isFavorite(playlistId, kind, key)) {
+            favoriteDao.remove(playlistId, kind, key)
+            false
+        } else {
+            favoriteDao.add(MediaFavoriteEntity(playlistId, kind, key, System.currentTimeMillis()))
+            true
+        }
+    }
+
+    suspend fun deleteFavorites(playlistId: Long) = favoriteDao.deleteAll(playlistId)
+
     // --- Séries ----------------------------------------------------------------------------
 
     fun seriesGroups(playlistId: Long): Flow<List<MediaGroupEntity>> = seriesDao.observeGroups(playlistId)
@@ -57,6 +88,7 @@ class MediaRepository(private val db: AppDatabase, private val http: OkHttpClien
         GroupKey.ALL -> seriesDao.observeAll(playlistId)
         GroupKey.RECENT -> seriesDao.observeRecent(playlistId)
         GroupKey.CONTINUE -> seriesDao.observeInProgress(playlistId)
+        GroupKey.FAVORITES -> favoriteDao.observeSeriesFavorites(playlistId)
         else -> seriesDao.observeGroup(playlistId, group)
     }
 
