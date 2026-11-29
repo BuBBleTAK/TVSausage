@@ -171,8 +171,12 @@ class ScreenshotTest {
         settle(800)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         settle(800)
-        compose.onNode(hasText("All movies") and isFocused()).assertExists()
         capture("2b-films-groupes")
+        // Diagnostic : quel élément a le focus après ◀ ?
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "All movies" in it }) { "Focus après ◀ : $focusedTexts" }
     }
 
     /** Retour depuis le contenu : le rail de navigation se déplie avec ses libellés. */
