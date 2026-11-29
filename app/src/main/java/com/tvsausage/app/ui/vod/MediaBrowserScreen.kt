@@ -32,6 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -87,6 +92,8 @@ fun MediaBrowserScreen(
     val focusedId by vm.focusedId.collectAsStateWithLifecycle()
     // OK sur un groupe : la sélection passe sur la première affiche.
     val firstItemFocus = contentFocus
+    // ▲ depuis la première rangée d'affiches : la loupe (en haut à droite, hors de l'axe vertical).
+    val searchFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
@@ -126,7 +133,10 @@ fun MediaBrowserScreen(
             // Loupe en haut à droite : recherche par titre.
             IconButton(
                 onClick = onSearch,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 32.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 24.dp, end = 32.dp)
+                    .focusRequester(searchFocus),
             ) {
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
@@ -159,6 +169,7 @@ fun MediaBrowserScreen(
                         onOpen = { id -> vm.onOpen(id); onOpen(id) },
                         groupsState = groupsState,
                         firstItemFocus = firstItemFocus,
+                        searchFocus = searchFocus,
                     )
                 }
             }
@@ -259,6 +270,7 @@ private fun PosterGrid(
     onOpen: (Long) -> Unit,
     groupsState: GroupsState,
     firstItemFocus: FocusRequester,
+    searchFocus: FocusRequester,
 ) {
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
@@ -295,6 +307,13 @@ private fun PosterGrid(
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
                     .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     .leftOpensGroups(groupsState, enabled = index % columns == 0)
+                    .onPreviewKeyEvent { event ->
+                        if (index < columns && event.type == KeyEventType.KeyDown &&
+                            event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
+                        ) {
+                            runCatching { searchFocus.requestFocus() }.isSuccess
+                        } else false
+                    }
                     .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
             )
         }
