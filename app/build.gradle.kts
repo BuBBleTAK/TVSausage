@@ -6,6 +6,10 @@ plugins {
 }
 
 val appVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// Build d'une release (tag « v1.2.3 ») : la version affichée est celle du tag.
+val releaseVersion: String? = System.getenv("GITHUB_REF_NAME")
+    ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v") }
+    ?.removePrefix("v")
 
 android {
     namespace = "com.tvsausage.app"
@@ -16,7 +20,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = appVersionCode
-        versionName = "0.1.$appVersionCode"
+        versionName = releaseVersion ?: "0.1.$appVersionCode"
     }
 
     signingConfigs {
