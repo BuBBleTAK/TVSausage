@@ -44,7 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.ModalNavigationDrawer
+import androidx.tv.material3.NavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
@@ -52,7 +52,6 @@ import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.tvsausage.app.ui.theme.Asphalt
@@ -156,12 +155,9 @@ fun HomeScreen(
         if (groupsState.contentFocused) groupsState.open() else runCatching { drawerFocus.requestFocus() }
     }
 
-    // Rail superposé au contenu (et non poussant le contenu) : en se dépliant, il ne force
-    // plus le recalcul de tout l'écran à chaque image de l'animation.
-    ModalNavigationDrawer(
+    NavigationDrawer(
         modifier = Modifier.fillMaxSize(),
         drawerState = drawerState,
-        scrimBrush = Brush.horizontalGradient(listOf(NightInk.copy(alpha = 0.92f), NightInk.copy(alpha = 0.55f))),
         drawerContent = { value ->
             Column(
                 Modifier
@@ -245,10 +241,7 @@ fun HomeScreen(
             }
         },
     ) {
-        // Le rail superposé ne réserve pas sa place : on décale le contenu de la largeur du rail replié
-        // (rien quand le rail est masqué, dans le contenu).
-        val railSpace = if (railVisible) NavigationDrawerItemDefaults.CollapsedDrawerItemWidth + 20.dp else 0.dp
-        Box(Modifier.fillMaxSize().padding(start = railSpace)) {
+        Box(Modifier.fillMaxSize()) {
             when (section) {
                 Section.LIVE -> LiveScreen(
                     vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist,

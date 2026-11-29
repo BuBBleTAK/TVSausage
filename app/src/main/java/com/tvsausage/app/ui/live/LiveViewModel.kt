@@ -18,8 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -102,9 +100,9 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
         if (id == PlaylistRepository.NO_PLAYLIST) flowOf(emptyMap()) else epg.nowPlaying(id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     val focusedProgrammes: StateFlow<List<ProgrammeEntity>> =
-        combine(repo.activePlaylistId, _focused.debounce { if (it == null) 0L else PROGRAMMES_DELAY_MS }) { id, c -> id to c }
+        combine(repo.activePlaylistId, _focused) { id, c -> id to c }
             .flatMapLatest { (id, channel) ->
                 val key = channel?.let(epg::channelKey)
                 if (key == null) flowOf(emptyList()) else epg.upcoming(id, key, limit = 3)
@@ -228,8 +226,6 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     }
 
     companion object {
-        /** Programme lu en base après un court arrêt de la sélection, pas à chaque chaîne survolée. */
-        private const val PROGRAMMES_DELAY_MS = 120L
         private const val EPG_FETCH_DELAY_MS = 400L
     }
 }

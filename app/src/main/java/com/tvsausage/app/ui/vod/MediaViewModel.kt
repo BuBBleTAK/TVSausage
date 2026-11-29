@@ -15,8 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -99,8 +97,8 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-    val focused: StateFlow<MediaSummary?> = _focusedId.debounce { if (it == null) 0L else HERO_DELAY_MS }.flatMapLatest { id ->
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val focused: StateFlow<MediaSummary?> = _focusedId.flatMapLatest { id ->
         when {
             id == null -> flowOf(null)
             kind == MediaKind.VOD -> media.movie(id).map { m ->
@@ -158,8 +156,6 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
     }
 
     companion object {
-        /** Délai avant de changer l'image et le résumé du haut : rien à charger pendant le défilement. */
-        private const val HERO_DELAY_MS = 160L
         private const val INFO_DELAY_MS = 700L
     }
 }
