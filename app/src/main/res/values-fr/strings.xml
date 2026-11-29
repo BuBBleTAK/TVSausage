@@ -108,8 +108,6 @@
     <string name="channel_next">Chaîne suivante</string>
     <string name="favorite_added">Ajouté aux favoris</string>
     <string name="favorite_removed">Retiré des favoris</string>
-    <plurals name="search_results">
-        <item quantity="one">résultat</item>
-        <item quantity="other">résultats</item>
-    </plurals>
+    <string name="search_result_one">résultat</string>
+    <string name="search_result_other">résultats</string>
 </resources>

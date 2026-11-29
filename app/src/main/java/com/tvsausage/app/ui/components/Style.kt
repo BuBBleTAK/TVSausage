@@ -2,7 +2,6 @@ package com.tvsausage.app.ui.components
 
 import com.tvsausage.app.R
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -143,7 +142,7 @@ fun ResultCountBadge(count: Int, modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                pluralStringResource(R.plurals.search_results, count).uppercase(),
+                stringResource(if (count == 1) R.string.search_result_one else R.string.search_result_other).uppercase(),
                 style = Overline,
                 maxLines = 1,
             )

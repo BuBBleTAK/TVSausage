@@ -109,8 +109,6 @@
     <string name="channel_next">Next channel</string>
     <string name="favorite_added">Added to favorites</string>
     <string name="favorite_removed">Removed from favorites</string>
-    <plurals name="search_results">
-        <item quantity="one">result</item>
-        <item quantity="other">results</item>
-    </plurals>
+    <string name="search_result_one">result</string>
+    <string name="search_result_other">results</string>
 </resources>
