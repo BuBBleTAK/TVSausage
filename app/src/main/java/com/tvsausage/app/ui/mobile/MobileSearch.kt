@@ -46,7 +46,9 @@ import com.tvsausage.app.appContainer
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
 import com.tvsausage.app.ui.theme.NeonCyan
-import com.tvsausage.app.ui.theme.Overline
+import com.tvsausage.app.ui.components.ResultCountBadge
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import com.tvsausage.app.ui.theme.Sand
 import com.tvsausage.app.ui.theme.SunsetPink
 import kotlinx.coroutines.delay
@@ -94,20 +96,18 @@ fun MobileSearch(kind: String, onOpen: (Long) -> Unit, onBack: () -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
+            results?.let {
+                Spacer(Modifier.width(10.dp))
+                ResultCountBadge(it.size)
+            }
         }
         val list = results
         when {
-            list == null -> Unit
-            list.isEmpty() -> MobileMessage(stringResource(R.string.search_no_results))
+            list.isNullOrEmpty() -> Unit
             else -> {
-                Text(
-                    "${list.size}",
-                    style = Overline,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-                )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 104.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize(),

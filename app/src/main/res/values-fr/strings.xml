@@ -101,7 +101,6 @@
     <string name="search">Rechercher</string>
     <string name="search_movies">Rechercher un film</string>
     <string name="search_series">Rechercher une série</string>
-    <string name="search_hint">Tape un titre</string>
     <string name="search_no_results">Aucun résultat</string>
     <string name="pip_current_channel">Chaîne en cours</string>
     <string name="back">Retour</string>
@@ -109,4 +108,8 @@
     <string name="channel_next">Chaîne suivante</string>
     <string name="favorite_added">Ajouté aux favoris</string>
     <string name="favorite_removed">Retiré des favoris</string>
+    <plurals name="search_results">
+        <item quantity="one">résultat</item>
+        <item quantity="other">résultats</item>
+    </plurals>
 </resources>

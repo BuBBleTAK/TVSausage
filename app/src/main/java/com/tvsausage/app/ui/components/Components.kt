@@ -45,7 +45,7 @@ import com.tvsausage.app.ui.theme.SurfaceHigh
 fun TvTextField(
     value: String,
     onValueChange: (String) -> Unit,
-    label: String,
+    label: String?,
     modifier: Modifier = Modifier,
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Uri,
@@ -56,7 +56,9 @@ fun TvTextField(
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (label != null) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -76,7 +78,7 @@ fun TvTextField(
                 onGo = { onImeAction?.invoke() ?: focusManager.moveFocus(FocusDirection.Down) },
             ),
             modifier = Modifier
-                .padding(top = 6.dp)
+                .padding(top = if (label != null) 6.dp else 0.dp)
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
                 .clip(RoundedCornerShape(12.dp))

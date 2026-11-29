@@ -41,6 +41,7 @@ import com.tvsausage.app.R
 import com.tvsausage.app.appContainer
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
+import com.tvsausage.app.ui.components.ResultCountBadge
 import com.tvsausage.app.ui.components.TvTextField
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
@@ -87,26 +88,26 @@ fun SearchScreen(kind: String, onOpen: (id: Long) -> Unit) {
                 style = MaterialTheme.typography.headlineSmall,
             )
         }
-        TvTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = stringResource(R.string.search_hint),
-            keyboardType = KeyboardType.Text,
-            imeAction = ImeAction.Search,
-            onImeAction = ::submit,
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth(0.6f).focusRequester(fieldFocus),
-        )
         val list = results
+        // Champ de recherche, et à sa droite le nombre de résultats.
+        Row(Modifier.padding(top = 16.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            TvTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = null,
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Search,
+                onImeAction = ::submit,
+                modifier = Modifier.fillMaxWidth(0.6f).focusRequester(fieldFocus),
+            )
+            if (list != null) {
+                Spacer(Modifier.width(20.dp))
+                ResultCountBadge(list.size)
+            }
+        }
         when {
-            list == null -> Unit
-            list.isEmpty() -> CenteredMessage(stringResource(R.string.search_no_results))
+            list.isNullOrEmpty() -> Unit
             else -> {
-                Text(
-                    "${list.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-                )
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 112.dp),
                     contentPadding = PaddingValues(bottom = 32.dp),
