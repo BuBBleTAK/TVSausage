@@ -116,7 +116,7 @@ class SeriesDetailsViewModel(container: AppContainer, id: Long) : ViewModel() {
     }
 }
 
-private fun formatPosition(ms: Long): String {
+internal fun formatPosition(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600
     val m = (total % 3600) / 60

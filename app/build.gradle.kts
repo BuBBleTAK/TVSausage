@@ -92,6 +92,8 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material.icons)
+    // Composants tactiles de la version mobile (téléphone).
+    implementation(libs.compose.material3)
     implementation(libs.tv.material)
 
     implementation(libs.media3.exoplayer)

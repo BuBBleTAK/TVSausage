@@ -37,7 +37,7 @@ import com.tvsausage.app.ui.components.TvTextField
 import kotlinx.coroutines.launch
 
 @Composable
-fun AddPlaylistScreen(onDone: () -> Unit) {
+fun AddPlaylistScreen(onDone: () -> Unit, horizontalPadding: androidx.compose.ui.unit.Dp = 160.dp) {
     val repo = LocalContext.current.appContainer.playlists
     val scope = rememberCoroutineScope()
 
@@ -80,7 +80,7 @@ fun AddPlaylistScreen(onDone: () -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 160.dp, vertical = 40.dp),
+            .padding(horizontal = horizontalPadding, vertical = 40.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(stringResource(R.string.add_playlist), style = MaterialTheme.typography.headlineMedium)

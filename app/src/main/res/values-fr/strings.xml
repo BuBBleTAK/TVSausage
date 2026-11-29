@@ -104,4 +104,7 @@
     <string name="search_hint">Tape un titre</string>
     <string name="search_no_results">Aucun résultat</string>
     <string name="pip_current_channel">Chaîne en cours</string>
+    <string name="back">Retour</string>
+    <string name="channel_previous">Chaîne précédente</string>
+    <string name="channel_next">Chaîne suivante</string>
 </resources>

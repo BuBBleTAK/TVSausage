@@ -1,7 +1,15 @@
 package com.tvsausage.app.ui
 
 import android.net.Uri
+import android.content.pm.ActivityInfo
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import com.tvsausage.app.ui.mobile.MobileApp
+import com.tvsausage.app.ui.mobile.MobileTheme
+import com.tvsausage.app.ui.mobile.isTelevision
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
@@ -27,8 +35,19 @@ import com.tvsausage.app.ui.theme.TvSausageTheme
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            TvSausageTheme { AppNavigation() }
+        if (isTelevision()) {
+            // TV (Shield…) : interface télécommande, toujours en paysage.
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            setContent { TvSausageTheme { AppNavigation() } }
+        } else {
+            // Téléphone : interface tactile, barres système visibles, rotation libre
+            // (le lecteur passe lui-même en paysage plein écran).
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            )
+            setContent { MobileTheme { MobileApp() } }
         }
     }
 }
