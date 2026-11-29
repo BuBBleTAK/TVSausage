@@ -25,7 +25,6 @@ import com.tvsausage.app.ui.components.GroupEntry
 import com.tvsausage.app.ui.components.GroupsColumn
 import com.tvsausage.app.ui.components.GroupsState
 import com.tvsausage.app.ui.components.leftOpensGroups
-import com.tvsausage.app.ui.components.rememberGroupsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -83,7 +82,8 @@ fun LiveScreen(
     vm: LiveViewModel,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
-    groupsFocus: FocusRequester,
+    groupsState: GroupsState,
+    contentFocus: FocusRequester,
 ) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
@@ -92,7 +92,9 @@ fun LiveScreen(
         playlists == null -> CenteredMessage(stringResource(R.string.loading))
         playlists!!.isEmpty() || playlistId == PlaylistRepository.NO_PLAYLIST ->
             WelcomeScreen(vm = vm, onAddPlaylist = onAddPlaylist)
-        else -> ChannelBrowser(vm = vm, playlistId = playlistId, onPlay = onPlay, groupsFocus = groupsFocus)
+        else -> ChannelBrowser(
+            vm = vm, playlistId = playlistId, onPlay = onPlay, groupsState = groupsState, contentFocus = contentFocus,
+        )
     }
 }
 
@@ -147,16 +149,16 @@ private fun ChannelBrowser(
     vm: LiveViewModel,
     playlistId: Long,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
-    groupsFocus: FocusRequester,
+    groupsState: GroupsState,
+    contentFocus: FocusRequester,
 ) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val selectedGroup by vm.selectedGroup.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
-    val groupsState = rememberGroupsState(groupsFocus)
     // OK sur un groupe : la sélection passe sur la première chaîne.
-    val firstItemFocus = remember { FocusRequester() }
+    val firstItemFocus = contentFocus
     val scope = rememberCoroutineScope()
 
     // Retour du plein écran → on se recale (avant de composer la liste, pour le focus) ;
@@ -384,7 +386,10 @@ private fun ChannelList(
 
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().focusRestorer(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onFocusChanged { groupsState.contentFocused = it.hasFocus }
+            .focusRestorer(),
         contentPadding = PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {

@@ -16,6 +16,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import com.tvsausage.app.ui.components.rememberGroupsState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,18 +82,35 @@ fun HomeScreen(
     var sectionIndex by rememberSaveable { mutableIntStateOf(initialTab ?: container.playlists.lastSection) }
     val section = Section.entries[sectionIndex]
     var drawerHasFocus by remember { mutableStateOf(false) }
-    // Incrémenté quand on choisit une section dans le rail : le focus part alors dans ses groupes.
+    // Incrémenté quand on choisit une section dans le rail : le focus part alors sur son premier élément.
     var sectionPicked by remember { mutableIntStateOf(0) }
     val drawerFocus = remember { FocusRequester() }
     val groupsFocus = remember { FocusRequester() }
+    val groupsState = rememberGroupsState(groupsFocus)
+    // Premier élément du contenu (chaîne, film, série) de la section affichée.
+    val contentFocus = remember { FocusRequester() }
+
+    // Dans le contenu, le rail est entièrement masqué ; il réapparaît (replié) dans les
+    // groupes, et se déplie quand il prend le focus.
+    val railVisible = drawerHasFocus || !groupsState.contentFocused
 
     LaunchedEffect(sectionPicked) {
-        if (sectionPicked > 0) groupsFocus.requestFocusSoon()
+        if (sectionPicked == 0 || section == Section.SETTINGS) return@LaunchedEffect
+        // La liste se charge en tâche de fond : on réessaie jusqu'à ce que le premier élément existe.
+        repeat(40) {
+            withFrameNanos { }
+            runCatching { contentFocus.requestFocus() }
+            withFrameNanos { }
+            if (groupsState.contentFocused) return@LaunchedEffect
+            delay(50)
+        }
+        // Section vide : on se rabat sur les groupes.
+        runCatching { groupsFocus.requestFocus() }
     }
 
-    // Retour : d'abord vers le rail ; depuis le rail, Android quitte l'app.
+    // Retour : contenu → groupes → rail → Android quitte l'app.
     BackHandler(enabled = !drawerHasFocus) {
-        runCatching { drawerFocus.requestFocus() }
+        if (groupsState.contentFocused) groupsState.open() else runCatching { drawerFocus.requestFocus() }
     }
 
     NavigationDrawer(
@@ -97,7 +119,9 @@ fun HomeScreen(
             Column(
                 Modifier
                     .fillMaxHeight()
-                    .padding(horizontal = 10.dp, vertical = 20.dp)
+                    // Rail masqué (largeur nulle) quand on parcourt le contenu.
+                    .then(if (railVisible) Modifier.padding(horizontal = 10.dp, vertical = 20.dp) else Modifier.width(0.dp))
+                    .clipToBounds()
                     .onFocusChanged { drawerHasFocus = it.hasFocus },
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -154,10 +178,15 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize()) {
             when (section) {
                 Section.LIVE -> LiveScreen(
-                    vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist, groupsFocus = groupsFocus,
+                    vm = liveVm, onPlay = onPlay, onAddPlaylist = onAddPlaylist,
+                    groupsState = groupsState, contentFocus = contentFocus,
                 )
-                Section.MOVIES -> MediaBrowserScreen(vm = moviesVm, onOpen = onOpenMovie, groupsFocus = groupsFocus)
-                Section.SERIES -> MediaBrowserScreen(vm = seriesVm, onOpen = onOpenSeries, groupsFocus = groupsFocus)
+                Section.MOVIES -> MediaBrowserScreen(
+                    vm = moviesVm, onOpen = onOpenMovie, groupsState = groupsState, contentFocus = contentFocus,
+                )
+                Section.SERIES -> MediaBrowserScreen(
+                    vm = seriesVm, onOpen = onOpenSeries, groupsState = groupsState, contentFocus = contentFocus,
+                )
                 Section.SETTINGS -> Box(Modifier.padding(horizontal = 32.dp, vertical = 24.dp)) {
                     SettingsScreen(onAddPlaylist = onAddPlaylist)
                 }

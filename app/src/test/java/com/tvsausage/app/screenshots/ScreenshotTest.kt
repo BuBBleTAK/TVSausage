@@ -187,10 +187,37 @@ class ScreenshotTest {
         settle()
         focusable("Inception (2010)")
         settle(800)
+        // Dans le contenu, le rail est entièrement masqué.
+        val railWidth = compose.onNode(hasText("TS")).fetchSemanticsNode().boundsInRoot.width
+        assert(railWidth < 1f) { "Rail visible dans le contenu (largeur $railWidth)" }
+        // Retour : d'abord les groupes, puis le rail déplié.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+        compose.onNode(hasText("All movies") and isFocused()).assertExists()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle(1000)
         compose.onNode(hasText("Settings")).assertExists()
         capture("2c-films-menu")
+    }
+
+    /** OK sur une section du rail : la sélection va directement sur son premier élément. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun okOnRailEntersFirstItem() {
+        home(1)
+        settle()
+        focusable("All movies")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) } // vers le rail
+        settle(800)
+        focusable("Series")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(1500)
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Lupin" in it }) { "Focus après OK sur Séries : $focusedTexts" }
     }
 
     @OptIn(ExperimentalTestApi::class)

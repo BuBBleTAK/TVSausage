@@ -150,6 +150,9 @@ class GroupsState(val focusRequester: FocusRequester, private val scope: Corouti
 
     val expanded: Boolean get() = hasFocus || opening
 
+    /** Vrai quand le focus est dans le contenu (affiches, chaînes) : le rail de gauche est alors masqué. */
+    var contentFocused by mutableStateOf(false)
+
     fun onFocusInside(focused: Boolean) {
         hasFocus = focused
         if (focused) opening = false

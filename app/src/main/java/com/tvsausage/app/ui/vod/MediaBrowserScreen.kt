@@ -57,7 +57,6 @@ import com.tvsausage.app.ui.components.GroupEntry
 import com.tvsausage.app.ui.components.GroupsColumn
 import com.tvsausage.app.ui.components.GroupsState
 import com.tvsausage.app.ui.components.leftOpensGroups
-import com.tvsausage.app.ui.components.rememberGroupsState
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
 import com.tvsausage.app.ui.theme.Background
@@ -69,16 +68,20 @@ import java.util.Locale
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFocus: FocusRequester) {
+fun MediaBrowserScreen(
+    vm: MediaViewModel,
+    onOpen: (id: Long) -> Unit,
+    groupsState: GroupsState,
+    contentFocus: FocusRequester,
+) {
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
     val selected by vm.selectedGroup.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
     val focusedId by vm.focusedId.collectAsStateWithLifecycle()
-    val groupsState = rememberGroupsState(groupsFocus)
     // OK sur un groupe : la sélection passe sur la première affiche.
-    val firstItemFocus = remember { FocusRequester() }
+    val firstItemFocus = contentFocus
     val scope = rememberCoroutineScope()
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
@@ -268,7 +271,10 @@ private fun PosterGrid(
         contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize().focusRestorer(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onFocusChanged { groupsState.contentFocused = it.hasFocus }
+            .focusRestorer(),
     ) {
         itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
             PosterCard(
