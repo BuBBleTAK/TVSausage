@@ -419,12 +419,6 @@ private fun ChannelList(
                     }
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },
             ) {
-                Text(
-                    (channel.number ?: (index + 1)).toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(34.dp),
-                )
                 ChannelLogo(channel.logo, channel.name, size = 22.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(

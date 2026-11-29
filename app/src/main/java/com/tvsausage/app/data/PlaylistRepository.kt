@@ -149,11 +149,12 @@ class PlaylistRepository(
     }
 
     /** Rafraîchit les playlists (et leur EPG) qui n'ont pas été mises à jour depuis [maxAgeMs]. */
-    suspend fun refreshStale(maxAgeMs: Long) {
+    suspend fun refreshStale(playlistMaxAgeMs: Long, epgMaxAgeMs: Long) {
         val now = System.currentTimeMillis()
         playlistDao.getAll().forEach {
-            if (now - it.lastRefresh > maxAgeMs) runCatching { refresh(it.id) }
-            else epg.refreshIfStale(it.id, maxAgeMs)
+            if (it.id in _refreshing.value) return@forEach
+            if (now - it.lastRefresh > playlistMaxAgeMs) runCatching { refresh(it.id) }
+            else epg.refreshIfStale(it.id, epgMaxAgeMs)
         }
     }
 

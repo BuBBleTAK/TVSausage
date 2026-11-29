@@ -322,12 +322,6 @@ private fun InfoBanner(
             .padding(horizontal = 48.dp, vertical = 28.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                (channel.number ?: (position + 1)).toString(),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Brand,
-            )
-            Spacer(Modifier.width(20.dp))
             ChannelLogo(channel.logo, channel.name, size = 56.dp)
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f)) {
@@ -398,14 +392,7 @@ private fun ChannelOverlay(
                     modifier = if (i == currentIndex) Modifier.focusRequester(focus) else Modifier,
                     scale = ListItemDefaults.scale(focusedScale = 1f),
                     leadingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                (channel.number ?: (i + 1)).toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.width(36.dp),
-                            )
-                            ChannelLogo(channel.logo, channel.name, size = 28.dp)
-                        }
+                        ChannelLogo(channel.logo, channel.name, size = 28.dp)
                     },
                     headlineContent = { Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = if (channel.favorite) {

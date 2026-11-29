@@ -124,6 +124,23 @@ class RefreshIntegrationTest {
         assertEquals("Le 20h", epg.nowPlaying(id).first()["tf1.fr"]?.title)
     }
 
+    /** Actualisation automatique : seule une playlist mise à jour il y a plus de 24 h est rafraîchie. */
+    @Test
+    fun refreshesOnlyStalePlaylists() = runBlocking {
+        val id = playlists.addM3u("M3U", "${server.base}/list.m3u", null)
+        val fresh = playlists.get(id)!!.lastRefresh
+        server.requests.clear()
+
+        playlists.refreshStale(playlistMaxAgeMs = 24 * 3_600_000L, epgMaxAgeMs = 12 * 3_600_000L)
+        assertTrue("Playlist récente : pas de nouveau téléchargement", server.requests.none { it.endsWith("/list.m3u") })
+
+        val old = System.currentTimeMillis() - 25 * 3_600_000L
+        db.openHelper.writableDatabase.execSQL("UPDATE playlists SET lastRefresh = $old WHERE id = $id")
+        playlists.refreshStale(playlistMaxAgeMs = 24 * 3_600_000L, epgMaxAgeMs = 12 * 3_600_000L)
+        assertTrue("Playlist de plus de 24 h : retéléchargée", server.requests.any { it.endsWith("/list.m3u") })
+        assertTrue(playlists.get(id)!!.lastRefresh >= fresh)
+    }
+
     @Test
     fun migratesVersion1Database() {
         val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)

@@ -15,7 +15,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import android.text.format.DateUtils
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clipToBounds
@@ -79,6 +81,16 @@ fun HomeScreen(
     val epgLoading by liveVm.epgLoading.collectAsStateWithLifecycle()
     val refreshFailed by liveVm.refreshFailed.collectAsStateWithLifecycle()
     val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
+    val playlists by liveVm.playlists.collectAsStateWithLifecycle()
+    val lastRefresh = playlists?.firstOrNull { it.id == playlistId }?.lastRefresh ?: 0L
+    // Horloge à la minute, pour que « il y a 5 minutes » reste juste.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            now = System.currentTimeMillis()
+        }
+    }
 
     var sectionIndex by rememberSaveable { mutableIntStateOf(initialTab ?: container.playlists.lastSection) }
     val section = Section.entries[sectionIndex]
@@ -162,6 +174,9 @@ fun HomeScreen(
                         refreshing -> stringResource(R.string.refreshing)
                         epgLoading -> stringResource(R.string.epg_loading)
                         refreshFailed -> stringResource(R.string.refresh_failed)
+                        lastRefresh > 0 -> DateUtils.getRelativeTimeSpanString(
+                            lastRefresh, now, DateUtils.MINUTE_IN_MILLIS,
+                        ).toString()
                         else -> null
                     },
                     enabled = playlistId != PlaylistRepository.NO_PLAYLIST && !refreshing,

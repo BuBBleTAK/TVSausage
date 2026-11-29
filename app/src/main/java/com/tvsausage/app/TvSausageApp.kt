@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import com.tvsausage.app.data.db.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -50,6 +51,8 @@ class AppContainer(context: Context) {
     val liveController: LiveController by lazy { LiveController(livePlayer) }
 }
 
+private const val HOUR = 60 * 60 * 1000L
+
 class TvSausageApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
@@ -57,7 +60,16 @@ class TvSausageApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.scope.launch { container.playlists.refreshStale(maxAgeMs = 12 * 60 * 60 * 1000L) }
+        // Actualisation automatique : playlist (TV, films, séries) au-delà de 24 h, guide TV
+        // au-delà de 12 h. Vérifié au lancement puis toutes les 30 min tant que l'app tourne.
+        container.scope.launch {
+            while (true) {
+                runCatching {
+                    container.playlists.refreshStale(playlistMaxAgeMs = 24 * HOUR, epgMaxAgeMs = 12 * HOUR)
+                }
+                delay(30 * 60 * 1000L)
+            }
+        }
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
