@@ -39,6 +39,7 @@ import com.tvsausage.app.ui.vod.SeriesDetailsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -125,6 +126,55 @@ class ScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(2500)
         capture("1-tv-en-direct")
+    }
+
+    /**
+     * Aperçu → plein écran → Retour : la chaîne regardée continue en aperçu, sans que le
+     * flux soit arrêté ni relancé.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backFromFullscreenKeepsPreviewPlaying() {
+        app.container.playlists.lastSection = 0
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.AppNavigation() } }
+        settle()
+        focusable("France 2")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // aperçu
+        settle(1000)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // plein écran
+        settle(1000)
+        val controller = app.container.liveController
+        val exo = controller.player.exoPlayer
+        val url = controller.player.currentUrl
+        assert(url != null) { "Aucun flux en plein écran" }
+        val prepares = mutableListOf<Int>()
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { prepares += state }
+        }
+        exo.addListener(listener)
+        val viewInFullscreen = playerViews()
+        assertEquals("Une seule vue vidéo", 1, viewInFullscreen.size)
+        backKey()
+        backKey()
+        settle(1500)
+        exo.removeListener(listener)
+        // Même surface vidéo qu'en plein écran : le décodeur n'a pas à redémarrer.
+        assertEquals(viewInFullscreen, playerViews())
+        assertEquals("France 2", controller.channel.value?.name)
+        assertEquals(url, controller.player.currentUrl)
+        assert(androidx.media3.common.Player.STATE_IDLE !in prepares) { "Flux arrêté au retour : $prepares" }
+        capture("1c-retour-plein-ecran")
+    }
+
+    private fun playerViews(): List<android.view.View> {
+        val found = mutableListOf<android.view.View>()
+        fun walk(v: android.view.View) {
+            if (v is androidx.media3.ui.PlayerView) found += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(compose.activity.window.decorView)
+        return found
     }
 
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */

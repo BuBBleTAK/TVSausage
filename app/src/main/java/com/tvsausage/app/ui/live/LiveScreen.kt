@@ -85,6 +85,8 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.ChannelItem
 import com.tvsausage.app.ui.components.ChannelLogo
+import com.tvsausage.app.ui.player.LocalSharedVideo
+import com.tvsausage.app.ui.player.sharedVideoSlot
 import com.tvsausage.app.ui.components.CompactRow
 import com.tvsausage.app.ui.theme.Brand
 import kotlinx.coroutines.delay
@@ -310,14 +312,17 @@ private fun ChannelInfo(vm: LiveViewModel, channel: ChannelItem?, modifier: Modi
 private fun PreviewVideo(vm: LiveViewModel, modifier: Modifier) {
     val playing by vm.controller.channel.collectAsStateWithLifecycle()
     val status by vm.controller.status.collectAsStateWithLifecycle()
+    // Vidéo partagée avec le plein écran (même surface : pas de coupure à l'aller ni au retour).
+    val shared = LocalSharedVideo.current
+    val videoSlot = Modifier.sharedVideoSlot(cornerRadius = 16.dp)
     Box(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black)
+            .then(if (shared != null) videoSlot else Modifier.background(Color.Black))
             .border(1.5.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
+        if (shared == null) AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false

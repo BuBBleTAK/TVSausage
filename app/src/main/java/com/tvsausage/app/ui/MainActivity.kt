@@ -15,6 +15,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import com.tvsausage.app.appContainer
+import com.tvsausage.app.ui.player.LocalSharedVideo
+import com.tvsausage.app.ui.player.SharedVideoHost
+import com.tvsausage.app.ui.player.SharedVideoState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -73,12 +82,23 @@ object Routes {
 }
 
 @Composable
-private fun AppNavigation() {
+internal fun AppNavigation() {
     val nav = rememberNavController()
+    val sharedVideo = remember { SharedVideoState() }
+    val livePlayer = LocalContext.current.appContainer.liveController.player.exoPlayer
+    // Surface vidéo unique (aperçu + plein écran), sous les écrans : ceux-ci ont un fond transparent.
+    Box(Modifier.fillMaxSize()) {
+        SharedVideoHost(sharedVideo, livePlayer)
+        CompositionLocalProvider(LocalSharedVideo provides sharedVideo) { TvNavHost(nav) }
+    }
+}
+
+@Composable
+private fun TvNavHost(nav: NavHostController) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        modifier = Modifier.fillMaxSize().background(Background),
+        modifier = Modifier.fillMaxSize(),
         enterTransition = { androidx.compose.animation.EnterTransition.None },
         exitTransition = { androidx.compose.animation.ExitTransition.None },
     ) {
