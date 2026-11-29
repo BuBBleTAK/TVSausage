@@ -104,4 +104,5 @@
     <string name="search_series">Search a series</string>
     <string name="search_hint">Type a title</string>
     <string name="search_no_results">No results</string>
+    <string name="pip_current_channel">Now playing</string>
 </resources>

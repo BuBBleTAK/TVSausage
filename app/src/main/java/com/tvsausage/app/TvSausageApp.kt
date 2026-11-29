@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 
 /** Conteneur de dépendances minimal (pas de framework d'injection : démarrage plus rapide). */
 class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

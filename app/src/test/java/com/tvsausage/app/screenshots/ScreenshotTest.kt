@@ -387,6 +387,30 @@ class ScreenshotTest {
     }
 
     /** TV : barre (▶), liste des chaînes (◀), panneau Audio — un seul Retour ferme chacun. */
+    /** Liste des chaînes du lecteur : programme en cours à droite, résumé et incrustation à gauche. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun liveChannelListWithPreview() {
+        val tf1 = runBlocking {
+            app.container.playlists.channels(playlistId, GroupKey.ALL).first().first { it.name == "TF1" }.id
+        }
+        compose.setContent {
+            TvSausageTheme { PlayerScreen(playlistId = playlistId, channelId = tf1, group = GroupKey.ALL, onExit = {}) }
+        }
+        settle(1500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(1000)
+        // Chaîne en cours sélectionnée : pas d'incrustation, simple mention.
+        compose.onNode(hasText("Now playing")).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(1500)
+        compose.onNode(hasText("Now playing")).assertDoesNotExist()
+        capture("player_channel_list")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } // ▶ referme la liste
+        settle(600)
+        compose.onNode(hasText("Now playing")).assertDoesNotExist()
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun liveSingleBackClosesEverything() {

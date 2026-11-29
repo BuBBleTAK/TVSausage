@@ -6,6 +6,14 @@ import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.view.KeyEvent as AndroidKeyEvent
 import android.view.ViewGroup
+import android.view.LayoutInflater
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.media3.common.PlaybackException
+import androidx.tv.material3.LocalContentColor
+import com.tvsausage.app.ui.components.CompactRow
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -62,9 +70,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.DenseListItem
 import androidx.tv.material3.Icon
-import androidx.tv.material3.ListItemDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.tvsausage.app.R
@@ -75,7 +81,6 @@ import com.tvsausage.app.ui.components.ChannelLogo
 import com.tvsausage.app.ui.components.ControlButton
 import com.tvsausage.app.ui.components.ControlRow
 import com.tvsausage.app.ui.components.NowNext
-import com.tvsausage.app.ui.components.OverlayPanel
 import com.tvsausage.app.ui.components.PauseIcon
 import com.tvsausage.app.ui.components.TrackPanel
 import com.tvsausage.app.ui.components.requestFocusSoon
@@ -123,6 +128,8 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     }
     // Sans panneau ouvert, le focus revient sur l'écran (qui reçoit alors les flèches et OK).
     LaunchedEffect(overlay) { if (overlay == Overlay.NONE) rootFocus.requestFocusSoon() }
+    // L'incrustation ne tourne que tant que la liste des chaînes est affichée.
+    LaunchedEffect(overlay) { if (overlay != Overlay.CHANNELS) vm.stopPip() }
 
     // Retour à l'accueil Android : on coupe le son ; au retour, on recale sur le direct.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -130,7 +137,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
         var stopped = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause() }
+                Lifecycle.Event.ON_STOP -> { stopped = true; vm.controller.pause(); vm.stopPip(); overlay = Overlay.NONE }
                 Lifecycle.Event.ON_START -> if (stopped) { stopped = false; vm.controller.resume() }
                 else -> Unit
             }
@@ -240,12 +247,11 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
 
         when (overlay) {
             Overlay.CHANNELS -> ChannelOverlay(
+                vm = vm,
                 channels = channels,
                 currentIndex = index,
-                onSelect = { vm.playChannel(it.id); overlay = Overlay.NONE },
-                onToggleFavorite = vm::toggleFavorite,
+                onSelect = { vm.playChannel(it.id); overlay = Overlay.NONE; bannerVisible = true },
                 onClose = { overlay = Overlay.NONE },
-                modifier = Modifier.align(Alignment.CenterStart),
             )
             Overlay.TRACKS -> TrackPanel(
                 player = vm.controller.player,
@@ -363,10 +369,57 @@ private fun InfoBanner(
     }
 }
 
+/**
+ * Liste des chaînes pendant la lecture : à droite, la liste compacte et transparente
+ * avec le programme en cours ; à gauche, le résumé du programme de la chaîne
+ * sélectionnée et son incrustation vidéo muette (le son reste celui de la chaîne en fond).
+ */
 @Composable
 private fun ChannelOverlay(
+    vm: PlayerViewModel,
     channels: List<ChannelItem>,
     currentIndex: Int,
+    onSelect: (ChannelItem) -> Unit,
+    onClose: () -> Unit,
+) {
+    val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
+    val focused by vm.listFocused.collectAsStateWithLifecycle()
+    val programmes by vm.listFocusedProgrammes.collectAsStateWithLifecycle()
+    val pipState by vm.pipState.collectAsStateWithLifecycle()
+    val currentId = channels.getOrNull(currentIndex)?.id
+
+    Box(Modifier.fillMaxSize()) {
+        focused?.let { channel ->
+            ChannelPreviewPanel(
+                vm = vm,
+                channel = channel,
+                isCurrent = channel.id == currentId,
+                pipState = pipState,
+                programmes = programmes,
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+        ChannelListPanel(
+            channels = channels,
+            currentIndex = currentIndex,
+            nowTitle = { c -> vm.channelKey(c)?.let { nowPlaying[it]?.title } },
+            onFocused = vm::onListFocused,
+            onSelect = onSelect,
+            onToggleFavorite = vm::toggleFavorite,
+            onClose = onClose,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
+}
+
+private val PanelBackground = Color(0x8C0B0B10)
+
+@Composable
+private fun ChannelListPanel(
+    channels: List<ChannelItem>,
+    currentIndex: Int,
+    nowTitle: (ChannelItem) -> String?,
+    onFocused: (ChannelItem) -> Unit,
     onSelect: (ChannelItem) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onClose: () -> Unit,
@@ -375,31 +428,155 @@ private fun ChannelOverlay(
     val listState = rememberLazyListState()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        listState.scrollToItem((currentIndex - 4).coerceAtLeast(0))
+        listState.scrollToItem((currentIndex - 5).coerceAtLeast(0))
         focus.requestFocusSoon()
     }
-    OverlayPanel(modifier, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, onClose) {
+    Column(
+        modifier
+            // ▶ referme la liste (elle « repart » vers la droite).
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT) {
+                    onClose(); true
+                } else false
+            }
+            .width(340.dp)
+            .fillMaxHeight()
+            .background(PanelBackground)
+            .padding(horizontal = 10.dp, vertical = 18.dp),
+    ) {
+        Text(
+            stringResource(R.string.player_channels),
+            style = MaterialTheme.typography.titleSmall,
+            color = Brand,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+        )
         LazyColumn(
             state = listState,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
         ) {
             itemsIndexed(channels, key = { _, c -> c.id }) { i, channel ->
-                DenseListItem(
-                    selected = i == currentIndex,
+                val title = nowTitle(channel)
+                CompactRow(
                     onClick = { onSelect(channel) },
                     onLongClick = { onToggleFavorite(channel) },
-                    modifier = if (i == currentIndex) Modifier.focusRequester(focus) else Modifier,
-                    scale = ListItemDefaults.scale(focusedScale = 1f),
-                    leadingContent = {
-                        ChannelLogo(channel.logo, channel.name, size = 28.dp)
-                    },
-                    headlineContent = { Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingContent = if (channel.favorite) {
-                        { Icon(Icons.Filled.Star, null, tint = Brand, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                )
+                    selected = i == currentIndex,
+                    height = 42.dp,
+                    modifier = (if (i == currentIndex) Modifier.focusRequester(focus) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onFocused(channel) },
+                ) {
+                    ChannelLogo(channel.logo, channel.name, size = 26.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            channel.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (title != null) {
+                            Text(
+                                title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LocalContentColor.current.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (channel.favorite) {
+                        Icon(Icons.Filled.Star, null, tint = Brand, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ChannelPreviewPanel(
+    vm: PlayerViewModel,
+    channel: ChannelItem,
+    isCurrent: Boolean,
+    pipState: PipState,
+    programmes: List<ProgrammeEntity>,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
+            .width(400.dp)
+            .fillMaxHeight()
+            .background(PanelBackground)
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isCurrent) {
+                ChannelLogo(channel.logo, channel.name, size = 56.dp)
+                Text(
+                    stringResource(R.string.pip_current_channel),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFBBBBC8),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                )
+            } else {
+                PipVideo(vm, Modifier.fillMaxSize())
+                if (pipState != PipState.READY) {
+                    Text(
+                        stringResource(if (pipState == PipState.FAILED) R.string.player_error_final else R.string.loading),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFBBBBC8),
+                    )
+                }
+            }
+        }
+        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(channel.logo, channel.name, size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                channel.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        NowNext(
+            programmes = programmes,
+            descriptionLines = 7,
+            modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
+        )
+    }
+}
+
+/** Vidéo d'incrustation : TextureView, pour s'afficher au-dessus de la vidéo plein écran. */
+@Composable
+private fun PipVideo(vm: PlayerViewModel, modifier: Modifier) {
+    val pipExo = vm.pip.exoPlayer
+    DisposableEffect(pipExo) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() = vm.onPipState(PipState.READY)
+            override fun onPlayerError(error: PlaybackException) = vm.onPipState(PipState.FAILED)
+        }
+        pipExo.addListener(listener)
+        onDispose { pipExo.removeListener(listener) }
+    }
+    AndroidView(
+        factory = { ctx ->
+            (LayoutInflater.from(ctx).inflate(R.layout.pip_player_view, null) as PlayerView).apply {
+                isFocusable = false
+                isFocusableInTouchMode = false
+                setKeepContentOnPlayerReset(false)
+                player = pipExo
+            }
+        },
+        onRelease = { it.player = null },
+        modifier = modifier,
+    )
 }

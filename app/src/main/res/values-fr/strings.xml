@@ -103,4 +103,5 @@
     <string name="search_series">Rechercher une série</string>
     <string name="search_hint">Tape un titre</string>
     <string name="search_no_results">Aucun résultat</string>
+    <string name="pip_current_channel">Chaîne en cours</string>
 </resources>
