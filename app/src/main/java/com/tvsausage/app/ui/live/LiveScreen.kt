@@ -23,6 +23,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import com.tvsausage.app.ui.components.GroupEntry
 import com.tvsausage.app.ui.components.GroupsColumn
+import com.tvsausage.app.ui.components.GroupsState
+import com.tvsausage.app.ui.components.leftOpensGroups
+import com.tvsausage.app.ui.components.rememberGroupsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -149,7 +152,7 @@ private fun ChannelBrowser(
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
-    var groupsHaveFocus by remember { mutableStateOf(false) }
+    val groupsState = rememberGroupsState(groupsFocus)
 
     // Retour du plein écran → on se recale (avant de composer la liste, pour le focus) ;
     // sortie de l'écran TV → on coupe l'aperçu.
@@ -188,21 +191,12 @@ private fun ChannelBrowser(
         GroupsColumn(
             groups = entries,
             selectedKey = selectedGroup,
-            expanded = groupsHaveFocus,
+            expanded = groupsState.expanded,
             onSelect = vm::selectGroup,
-            onFocusInside = { groupsHaveFocus = it },
+            onFocusInside = groupsState::onFocusInside,
             focusRequester = groupsFocus,
         )
-        // ◀ depuis la liste des chaînes : retour dans les groupes (qui se redéploient).
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .focusProperties {
-                    exit = { direction -> if (direction == FocusDirection.Left) groupsFocus else FocusRequester.Default }
-                }
-                .focusGroup(),
-        ) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             // En haut : programme de la chaîne survolée à gauche, aperçu vidéo à droite.
             Row(Modifier.fillMaxWidth().height(250.dp).padding(start = 40.dp, end = 32.dp, top = 24.dp)) {
                 ChannelInfo(vm, focused, Modifier.weight(1f).fillMaxHeight())
@@ -242,6 +236,7 @@ private fun ChannelBrowser(
                         onClick = { channel ->
                             if (vm.onChannelClicked(channel)) onPlay(playlistId, channel.id, selectedGroup)
                         },
+                        groupsState = groupsState,
                     )
                 }
             }
@@ -362,6 +357,7 @@ private fun ChannelList(
     onFocused: (ChannelItem) -> Unit,
     onToggleFavorite: (ChannelItem) -> Unit,
     onClick: (ChannelItem) -> Unit,
+    groupsState: GroupsState,
 ) {
     val listState = rememberLazyListState()
     val restoreIndex = remember(groupKey) {
@@ -392,6 +388,8 @@ private fun ChannelList(
                 onClick = { onClick(channel) },
                 onLongClick = { onToggleFavorite(channel) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    // ◀ depuis une chaîne : retour dans les groupes (qui se redéploient).
+                    .leftOpensGroups(groupsState)
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },
             ) {
                 Text(

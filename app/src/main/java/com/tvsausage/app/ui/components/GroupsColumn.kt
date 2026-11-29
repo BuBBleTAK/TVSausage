@@ -17,6 +17,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -113,3 +125,48 @@ fun GroupsColumn(
         }
     }
 }
+
+/**
+ * État de la colonne des groupes : dépliée quand elle a le focus, ou le temps
+ * d'y entrer après ◀ depuis le contenu. Repliée, elle fait 0 dp de large ; la
+ * recherche de focus d'Android l'ignore alors (et irait vers le rail) : on y
+ * entre donc explicitement avec [open].
+ */
+class GroupsState(val focusRequester: FocusRequester, private val scope: CoroutineScope) {
+    var hasFocus by mutableStateOf(false)
+        private set
+    private var opening by mutableStateOf(false)
+
+    val expanded: Boolean get() = hasFocus || opening
+
+    fun onFocusInside(focused: Boolean) {
+        hasFocus = focused
+        if (focused) opening = false
+    }
+
+    /** Déplie la colonne puis y place le focus (sur le groupe en cours). */
+    fun open() {
+        opening = true
+        scope.launch {
+            // On laisse la colonne prendre de la largeur avant de lui donner le focus.
+            repeat(3) { awaitFrame() }
+            runCatching { focusRequester.requestFocus() }
+            delay(600)
+            if (!hasFocus) opening = false
+        }
+    }
+}
+
+@Composable
+fun rememberGroupsState(focusRequester: FocusRequester): GroupsState {
+    val scope = rememberCoroutineScope()
+    return remember(focusRequester) { GroupsState(focusRequester, scope) }
+}
+
+/** ◀ sur cet élément (première colonne du contenu) : retour dans les groupes. */
+fun Modifier.leftOpensGroups(state: GroupsState, enabled: Boolean = true): Modifier =
+    if (!enabled) this else onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+            state.open(); true
+        } else false
+    }

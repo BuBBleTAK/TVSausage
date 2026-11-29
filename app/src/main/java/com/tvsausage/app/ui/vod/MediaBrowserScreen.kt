@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,9 @@ import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.data.db.PosterItem
 import com.tvsausage.app.ui.components.GroupEntry
 import com.tvsausage.app.ui.components.GroupsColumn
+import com.tvsausage.app.ui.components.GroupsState
+import com.tvsausage.app.ui.components.leftOpensGroups
+import com.tvsausage.app.ui.components.rememberGroupsState
 import com.tvsausage.app.ui.components.requestFocusSoon
 import com.tvsausage.app.ui.live.CenteredMessage
 import com.tvsausage.app.ui.theme.Background
@@ -70,7 +74,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
     val items by vm.items.collectAsStateWithLifecycle()
     val focused by vm.focused.collectAsStateWithLifecycle()
     val focusedId by vm.focusedId.collectAsStateWithLifecycle()
-    var groupsHaveFocus by remember { mutableStateOf(false) }
+    val groupsState = rememberGroupsState(groupsFocus)
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         CenteredMessage(stringResource(R.string.welcome_text))
@@ -100,21 +104,12 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
         GroupsColumn(
             groups = entries,
             selectedKey = selected,
-            expanded = groupsHaveFocus,
+            expanded = groupsState.expanded,
             onSelect = vm::selectGroup,
-            onFocusInside = { groupsHaveFocus = it },
+            onFocusInside = groupsState::onFocusInside,
             focusRequester = groupsFocus,
         )
-        // ◀ depuis la première colonne d'affiches : retour dans les groupes (qui se redéploient).
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .focusProperties {
-                    exit = { direction -> if (direction == FocusDirection.Left) groupsFocus else FocusRequester.Default }
-                }
-                .focusGroup(),
-        ) {
+        Box(Modifier.weight(1f).fillMaxHeight()) {
             HeroBackdrop(focused?.backdrop ?: focused?.poster)
             Column(Modifier.fillMaxSize()) {
                 HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
@@ -143,6 +138,7 @@ fun MediaBrowserScreen(vm: MediaViewModel, onOpen: (id: Long) -> Unit, groupsFoc
                         shouldRestoreFocus = vm::consumeFocusRestore,
                         onFocused = vm::onFocused,
                         onOpen = { id -> vm.onOpen(id); onOpen(id) },
+                        groupsState = groupsState,
                     )
                 }
             }
@@ -241,8 +237,13 @@ private fun PosterGrid(
     shouldRestoreFocus: () -> Boolean,
     onFocused: (Long) -> Unit,
     onOpen: (Long) -> Unit,
+    groupsState: GroupsState,
 ) {
     val gridState = rememberLazyGridState()
+    // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
+    val columns by remember {
+        derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1 }
+    }
     val restoreIndex = remember(groupKey) { items.indexOfFirst { it.id == restoreId } }
     val restoreFocus = remember { FocusRequester() }
 
@@ -268,6 +269,7 @@ private fun PosterGrid(
                 item = item,
                 onClick = { onOpen(item.id) },
                 modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                    .leftOpensGroups(groupsState, enabled = index % columns == 0)
                     .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
             )
         }
