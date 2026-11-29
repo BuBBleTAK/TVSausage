@@ -106,15 +106,15 @@ class ScreenshotTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun liveTv() {
         home(0)
         settle()
         focusable("TF1")
+        settle(300)
         // OK sur la chaîne : lance l'aperçu (il ne démarre plus au simple survol).
-        compose.onAllNodes(hasText("TF1") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-            .onFirst()
-            .performClick()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(2500)
         capture("1-tv-en-direct")
     }
@@ -225,9 +225,10 @@ class ScreenshotTest {
         compose.onNode(hasText("Subtitles")).assertExists()
         capture("7-lecteur-film")
         // Panneau sous-titres dans le style de l'app (et non plus la fenêtre Android).
-        compose.onAllNodes(hasText("Subtitles") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-            .onFirst()
-            .performClick()
+        // Comme à la télécommande : focus sur le bouton puis OK (les boutons TV réagissent à la touche).
+        focusable("Subtitles")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(800)
         capture("8-panneau-sous-titres")
         val texts = compose.onAllNodes(SemanticsMatcher("texte") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) })
