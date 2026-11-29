@@ -229,20 +229,24 @@ class ScreenshotTest {
             .onFirst()
             .performClick()
         settle(800)
-        compose.onNode(hasText("Off")).assertExists()
         capture("8-panneau-sous-titres")
+        val texts = compose.onAllNodes(SemanticsMatcher("texte") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) })
+            .fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }
+        assert(texts.any { it.contains("Off") }) { "Textes affichés après « Subtitles » : $texts" }
     }
 
     /** OK sur un groupe : la sélection passe sur la première affiche du groupe. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun okOnGroupEntersContent() {
         home(1)
         settle()
-        focusable("Science-fiction")
-        settle(800)
-        compose.onAllNodes(hasText("Science-fiction") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-            .onFirst()
-            .performClick()
+        focusable("All movies")
+        settle(500)
+        // All movies → Continue watching → Recently added → Science-fiction
+        repeat(3) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
+        compose.onNode(hasText("Science-fiction") and isFocused()).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(800)
         val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
             it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
@@ -251,14 +255,18 @@ class ScreenshotTest {
     }
 
     /** Le groupe choisi est mémorisé : un écran recréé (redémarrage de l'app) le retrouve. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun lastGroupIsRemembered() {
         home(1)
         settle()
-        focusable("Comédie")
-        settle(800)
+        focusable("All movies")
+        settle(500)
+        // All movies → … → Comédie (5e groupe)
+        repeat(4) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(300) }
         val c = app.container
-        assert(c.playlists.lastGroupFor(com.tvsausage.app.data.db.MediaKind.VOD) == "Comédie")
+        val saved = c.playlists.lastGroupFor(com.tvsausage.app.data.db.MediaKind.VOD)
+        assert(saved == "Comédie") { "Groupe enregistré : $saved" }
         val fresh = com.tvsausage.app.ui.vod.MediaViewModel(c, com.tvsausage.app.data.db.MediaKind.VOD)
         assert(fresh.selectedGroup.value == "Comédie") { "Groupe au redémarrage : ${fresh.selectedGroup.value}" }
     }
