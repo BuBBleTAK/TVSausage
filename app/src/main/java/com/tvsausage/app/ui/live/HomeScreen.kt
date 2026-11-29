@@ -44,7 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.DrawerValue
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.NavigationDrawer
+import androidx.tv.material3.ModalNavigationDrawer
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.tv.material3.Text
@@ -52,6 +52,7 @@ import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.tvsausage.app.ui.theme.Asphalt
@@ -155,9 +156,12 @@ fun HomeScreen(
         if (groupsState.contentFocused) groupsState.open() else runCatching { drawerFocus.requestFocus() }
     }
 
-    NavigationDrawer(
+    // Rail superposé au contenu (et non poussant le contenu) : en se dépliant, il ne force
+    // plus le recalcul de tout l'écran à chaque image de l'animation.
+    ModalNavigationDrawer(
         modifier = Modifier.fillMaxSize(),
         drawerState = drawerState,
+        scrimBrush = Brush.horizontalGradient(listOf(NightInk.copy(alpha = 0.92f), NightInk.copy(alpha = 0.55f))),
         drawerContent = { value ->
             Column(
                 Modifier
@@ -209,18 +213,29 @@ fun HomeScreen(
                     selected = false,
                     icon = Icons.Filled.Refresh,
                     label = stringResource(R.string.refresh),
-                    supporting = when {
-                        refreshing -> stringResource(R.string.refreshing)
-                        epgLoading -> stringResource(R.string.epg_loading)
-                        refreshFailed -> stringResource(R.string.refresh_failed)
-                        lastRefresh > 0 -> DateUtils.getRelativeTimeSpanString(
-                            lastRefresh, now, DateUtils.MINUTE_IN_MILLIS,
-                        ).toString()
-                        else -> null
-                    },
                     enabled = playlistId != PlaylistRepository.NO_PLAYLIST && !refreshing,
                     onClick = liveVm::refreshActive,
                 )
+                // État de l'actualisation, sous le bouton (dans le bouton, il était tronqué).
+                val refreshState = when {
+                    refreshing -> stringResource(R.string.refreshing)
+                    epgLoading -> stringResource(R.string.epg_loading)
+                    refreshFailed -> stringResource(R.string.refresh_failed)
+                    lastRefresh > 0 -> DateUtils.getRelativeTimeSpanString(
+                        lastRefresh, now, DateUtils.MINUTE_IN_MILLIS,
+                    ).toString()
+                    else -> null
+                }
+                if (value == DrawerValue.Open && refreshState != null) {
+                    Text(
+                        refreshState,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 54.dp, end = 12.dp).width(160.dp),
+                    )
+                }
                 RailItem(
                     selected = section == Section.SETTINGS, icon = Icons.Filled.Settings,
                     label = stringResource(R.string.tab_settings),

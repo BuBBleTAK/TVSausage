@@ -5,14 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -140,36 +140,58 @@ fun TvSausageTheme(content: @Composable () -> Unit) {
 /** Fond « nuit néon » : encre, dégradé violet vers le bas et deux halos rose et cyan très discrets. */
 fun Modifier.nightBackground(): Modifier = this
     .background(NightInk)
-    .drawBehind {
-        drawRect(Brush.verticalGradient(listOf(NightInk, Color(0xFF1E0D3C)), startY = 0f, endY = size.height))
-        drawRect(
-            Brush.radialGradient(
-                listOf(SunsetPink.copy(alpha = 0.16f), Color.Transparent),
-                center = Offset(size.width * 0.1f, size.height * 1.05f),
-                radius = size.width * 0.45f,
-            ),
+    // Dégradés créés une seule fois par taille d'écran, pas à chaque image.
+    .drawWithCache {
+        val vertical = Brush.verticalGradient(listOf(NightInk, Color(0xFF1E0D3C)), startY = 0f, endY = size.height)
+        val pink = Brush.radialGradient(
+            listOf(SunsetPink.copy(alpha = 0.16f), Color.Transparent),
+            center = Offset(size.width * 0.1f, size.height * 1.05f),
+            radius = size.width * 0.45f,
         )
-        drawRect(
-            Brush.radialGradient(
-                listOf(NeonCyan.copy(alpha = 0.08f), Color.Transparent),
-                center = Offset(size.width * 0.95f, size.height * 0.95f),
-                radius = size.width * 0.35f,
-            ),
+        val cyan = Brush.radialGradient(
+            listOf(NeonCyan.copy(alpha = 0.08f), Color.Transparent),
+            center = Offset(size.width * 0.95f, size.height * 0.95f),
+            radius = size.width * 0.35f,
         )
+        onDrawBehind {
+            drawRect(vertical)
+            drawRect(pink)
+            drawRect(cyan)
+        }
     }
 
 /**
  * Sélection « pilule coucher de soleil » : dessine le dégradé derrière l'élément quand il
  * a le focus (le conteneur de l'élément doit alors être transparent).
+ * Nœud de modificateur léger : un changement de focus ne fait que redessiner l'élément,
+ * sans recomposition (important dans les longues listes).
  */
-fun Modifier.sunsetFocus(radius: Dp = 999.dp, onFocus: (Boolean) -> Unit = {}): Modifier = composed {
-    var focused by remember { mutableStateOf(false) }
-    this
-        .onFocusChanged { focused = it.isFocused || it.hasFocus; onFocus(focused) }
-        .drawBehind {
-            if (focused) {
-                val r = radius.toPx().coerceAtMost(size.height / 2)
-                drawRoundRect(SunsetBrush, cornerRadius = CornerRadius(r, r))
-            }
+fun Modifier.sunsetFocus(radius: Dp = 999.dp): Modifier = this then SunsetFocusElement(radius)
+
+private data class SunsetFocusElement(val radius: Dp) : ModifierNodeElement<SunsetFocusNode>() {
+    override fun create() = SunsetFocusNode(radius)
+    override fun update(node: SunsetFocusNode) {
+        node.radius = radius
+        node.invalidateDraw()
+    }
+}
+
+private class SunsetFocusNode(var radius: Dp) : Modifier.Node(), FocusEventModifierNode, DrawModifierNode {
+    private var focused = false
+
+    override fun onFocusEvent(focusState: FocusState) {
+        val now = focusState.isFocused || focusState.hasFocus
+        if (now != focused) {
+            focused = now
+            invalidateDraw()
         }
+    }
+
+    override fun ContentDrawScope.draw() {
+        if (focused) {
+            val r = radius.toPx().coerceAtMost(size.height / 2)
+            drawRoundRect(SunsetBrush, cornerRadius = CornerRadius(r, r))
+        }
+        drawContent()
+    }
 }

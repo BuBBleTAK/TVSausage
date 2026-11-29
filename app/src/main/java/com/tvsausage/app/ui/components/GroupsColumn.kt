@@ -1,7 +1,5 @@
 package com.tvsausage.app.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +66,8 @@ fun GroupsColumn(
     width: Dp = 230.dp,
 ) {
     val expanded = state.expanded
-    val animatedWidth by animateDpAsState(if (expanded) width else 0.dp, tween(180), label = "groups")
+    // Largeur changée d'un coup : l'animer obligeait à recalculer toute la grille à chaque image.
+    val animatedWidth = if (expanded) width else 0.dp
     // En entrant dans la colonne, la sélection va sur le groupe en cours (pas sur celui le plus proche à l'écran).
     val selectedRow = state.selectedRow
     val selectedIndex = groups.indexOfFirst { it.key == selectedKey }

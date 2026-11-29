@@ -5,7 +5,6 @@ import com.tvsausage.app.ui.theme.SunsetPink
 import com.tvsausage.app.ui.theme.GoldenHour
 import com.tvsausage.app.ui.theme.CoralHeat
 import androidx.tv.material3.Border
-import androidx.tv.material3.Glow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -58,11 +57,10 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
             onClick = onClick,
             shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
             scale = CardDefaults.scale(focusedScale = 1.06f),
-            // Focus : liseré rose et halo coloré (jamais d'ombre noire).
+            // Focus : liseré rose. Pas de halo flouté : trop coûteux à animer sur la Shield.
             border = CardDefaults.border(
                 focusedBorder = Border(BorderStroke(3.dp, SunsetPink), shape = RoundedCornerShape(16.dp)),
             ),
-            glow = CardDefaults.glow(focusedGlow = Glow(elevationColor = SunsetPink.copy(alpha = 0.6f), elevation = 18.dp)),
             modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
         ) {
             Box(Modifier.fillMaxSize().background(SurfaceHigh)) {
