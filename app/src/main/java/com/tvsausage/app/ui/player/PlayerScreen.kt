@@ -2,6 +2,7 @@
 
 package com.tvsausage.app.ui.player
 
+import com.tvsausage.app.ui.components.appLifecycle
 import com.tvsausage.app.ui.theme.Sand
 import com.tvsausage.app.ui.theme.TextMuted
 import com.tvsausage.app.ui.theme.GlassInk
@@ -133,7 +134,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     LaunchedEffect(overlay) { if (overlay != Overlay.CHANNELS) vm.clearListFocus() }
 
     // Retour à l'accueil Android : on coupe le son ; au retour, on recale sur le direct.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         var stopped = false
         val observer = LifecycleEventObserver { _, event ->

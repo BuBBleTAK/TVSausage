@@ -148,6 +148,7 @@ class ScreenshotTest {
         val exo = controller.player.exoPlayer
         val url = controller.player.currentUrl
         assert(url != null) { "Aucun flux en plein écran" }
+        assert(exo.playWhenReady) { "Lecture mise en pause en passant en plein écran" }
         val prepares = mutableListOf<Int>()
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(state: Int) { prepares += state }
@@ -171,6 +172,8 @@ class ScreenshotTest {
         assert(video.width in 1 until screen.width) { "Taille de la vidéo : ${video.width}x${video.height}" }
         assertEquals("France 2", controller.channel.value?.name)
         assertEquals(url, controller.player.currentUrl)
+        // La lecture continue : pas de mise en pause en quittant le plein écran.
+        assert(exo.playWhenReady) { "Lecture mise en pause au retour du plein écran" }
         assert(androidx.media3.common.Player.STATE_IDLE !in prepares) { "Flux arrêté au retour : $prepares" }
         capture("1c-retour-plein-ecran")
     }

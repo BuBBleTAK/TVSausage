@@ -2,6 +2,7 @@
 
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.components.appLifecycle
 import com.tvsausage.app.ui.theme.Sand
 import com.tvsausage.app.ui.theme.TextMuted
 import com.tvsausage.app.ui.theme.GlassInk
@@ -276,7 +277,7 @@ fun VodPlayerScreen(kind: String, id: Long, episodeId: Long, startMs: Long, onEx
         if (!controlsVisible && trackPanel == null) rootFocus.requestFocusSoon()
     }
 
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.pause() }
         lifecycle.addObserver(observer)

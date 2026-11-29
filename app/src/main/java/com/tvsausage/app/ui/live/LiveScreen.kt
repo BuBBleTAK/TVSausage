@@ -1,5 +1,6 @@
 package com.tvsausage.app.ui.live
 
+import com.tvsausage.app.ui.components.appLifecycle
 import com.tvsausage.app.ui.components.SectionHeader
 import com.tvsausage.app.ui.components.SunsetTitle
 import com.tvsausage.app.ui.theme.GlassInk
@@ -181,7 +182,7 @@ private fun ChannelBrowser(
     remember { vm.onReturnFromFullscreen(); true }
     DisposableEffect(Unit) { onDispose { vm.stopPreview() } }
     // Retour à l'accueil Android : on coupe l'aperçu ; au retour, il reprend sur le direct.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         // ON_START arrive aussi à l'abonnement : on ne relance que si on avait vraiment mis en pause.
         var stopped = false
