@@ -178,6 +178,13 @@ class ScreenshotTest {
         capture("1c-retour-plein-ecran")
     }
 
+    /** Aucune partie de l'affiche ni du titre [name] n'est visible (rangée sortie de l'écran). */
+    private fun assertRowHidden(name: String) {
+        compose.onAllNodes(hasText(name)).fetchSemanticsNodes().forEach {
+            assert(it.boundsInRoot.height <= 0.5f) { "« $name » encore visible : ${it.boundsInRoot}" }
+        }
+    }
+
     private fun playerViews(): List<android.view.View> {
         val found = mutableListOf<android.view.View>()
         fun walk(v: android.view.View) {
@@ -207,7 +214,17 @@ class ScreenshotTest {
             val bottom = it.positionInRoot.y + it.size.height
             assert(bottom <= screenBottom + 1f) { "Titre sous le bord de l'écran : bas=$bottom / écran=$screenBottom" }
         }
+        assertRowHidden("Interstellar")
         capture("2d-films-rangee-suivante")
+        // ◀ puis ▶ dans la même rangée : rien ne bouge, la rangée du dessus reste masquée.
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(600)
+        compose.onNode(hasText("Dune") and isFocused()).assertExists()
+        assertRowHidden("Interstellar")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        settle(600)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+        assertRowHidden("Interstellar")
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         settle(1000)
         compose.onNode(hasText("Interstellar") and isFocused()).assertExists()
