@@ -67,6 +67,10 @@ class ScreenshotTest {
 
     @Before
     fun setUp() = runBlocking {
+        // Comme une vraie Android TV (Shield) : Compose y adopte son défilement « pivot » propre
+        // à la TV ; sans cela, les tests ne voyaient pas certains défauts de défilement.
+        org.robolectric.Shadows.shadowOf(app.packageManager)
+            .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         server = FakeServer().start()
         val c = app.container
         playlistId = c.playlists.addXtream("Démo", server.base, "user", "pass")

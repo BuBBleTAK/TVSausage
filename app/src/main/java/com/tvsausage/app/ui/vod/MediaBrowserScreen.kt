@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
@@ -271,7 +275,7 @@ private fun CreditLine(label: String, value: String) {
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PosterGrid(
     items: List<PosterItem>,
@@ -306,14 +310,17 @@ private fun PosterGrid(
     var moving by remember { mutableStateOf(false) }
 
     /**
-     * Défilement rangée par rangée : la rangée de l'affiche sélectionnée vient se caler, d'un coup,
-     * en haut de la zone des affiches (entière, titres compris, sans morceau de la rangée du dessus).
-     * À gauche et à droite dans une même rangée, rien ne bouge.
+     * Défilement rangée par rangée : la rangée de l'affiche sélectionnée vient s'aligner en haut
+     * de la zone des affiches (entière, titres compris, sans morceau de la rangée du dessus).
+     * Remplace le défilement « pivot » qu'Android TV applique par défaut, qui laissait la rangée
+     * du dessus à moitié visible et ramenait la grille en arrière.
      */
-    fun alignRow(index: Int) {
-        val rowStart = index - index % columns
-        if (gridState.firstVisibleItemIndex == rowStart && gridState.firstVisibleItemScrollOffset == 0) return
-        scope.launch { gridState.scrollToItem(rowStart) }
+    val topPadding = with(LocalDensity.current) { 6.dp.toPx() }
+    val rowAlignedSpec = remember(topPadding) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                offset - topPadding
+        }
     }
 
     /** Sélectionne l'affiche [target] ; si sa rangée n'est pas encore composée, on l'affiche d'abord. */
@@ -343,57 +350,54 @@ private fun PosterGrid(
         }
     }
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = GridCells.Adaptive(minSize = 112.dp),
-        contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .onFocusChanged { groupsState.contentFocused = it.hasFocus }
-            .focusRestorer(),
-    ) {
-        itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-            val requester = remember { FocusRequester() }
-            DisposableEffect(index, requester) {
-                itemFocus[index] = requester
-                onDispose { if (itemFocus[index] === requester) itemFocus.remove(index) }
-            }
-            PosterCard(
-                item = item,
-                onClick = { onOpen(item.id) },
-                onLongClick = { onLongPress(item.id) },
-                modifier = Modifier.focusRequester(requester)
-                    .then(if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
-                    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
-                    .leftOpensGroups(groupsState, enabled = index % columns == 0)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        val code = event.key.nativeKeyCode
-                        val vertical = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
-                            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
-                        if (vertical && moving) return@onPreviewKeyEvent true
-                        when (code) {
-                            android.view.KeyEvent.KEYCODE_DPAD_UP ->
-                                if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
-                                else { focusItem(index - columns); true }
-                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                val lastRow = (items.size - 1) / columns
-                                if (index / columns >= lastRow) true // dernière rangée : on reste
-                                else { focusItem((index + columns).coerceAtMost(items.size - 1)); true }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rowAlignedSpec) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = 112.dp),
+            contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .onFocusChanged { groupsState.contentFocused = it.hasFocus }
+                .focusRestorer(),
+        ) {
+            itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                val requester = remember { FocusRequester() }
+                DisposableEffect(index, requester) {
+                    itemFocus[index] = requester
+                    onDispose { if (itemFocus[index] === requester) itemFocus.remove(index) }
+                }
+                PosterCard(
+                    item = item,
+                    onClick = { onOpen(item.id) },
+                    onLongClick = { onLongPress(item.id) },
+                    modifier = Modifier.focusRequester(requester)
+                        .then(if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                        .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                        .leftOpensGroups(groupsState, enabled = index % columns == 0)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val code = event.key.nativeKeyCode
+                            val vertical = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+                                code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                            if (vertical && moving) return@onPreviewKeyEvent true
+                            when (code) {
+                                android.view.KeyEvent.KEYCODE_DPAD_UP ->
+                                    if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
+                                    else { focusItem(index - columns); true }
+                                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                    val lastRow = (items.size - 1) / columns
+                                    if (index / columns >= lastRow) true // dernière rangée : on reste
+                                    else { focusItem((index + columns).coerceAtMost(items.size - 1)); true }
+                                }
+                                else -> false
                             }
-                            else -> false
                         }
-                    }
-                    .onFocusChanged {
-                        if (it.hasFocus) {
-                            onFocused(item.id)
-                            alignRow(index)
-                        }
-                    },
-            )
+                        .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
+                )
+            }
         }
     }
 }
