@@ -112,4 +112,6 @@
     <string name="search_result_other">résultats</string>
     <string name="plot_more_hint">▲ Lire tout le résumé</string>
     <string name="plot_scroll_hint">▲▼ Faire défiler · ▼ à la fin : boutons</string>
+    <string name="player_close">Fermer</string>
+    <string name="player_rotate">Portrait / paysage</string>
 </resources>

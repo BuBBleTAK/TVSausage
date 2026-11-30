@@ -24,7 +24,6 @@ fun MobileApp() {
     NavHost(navController = nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize()) {
         composable(Routes.HOME) {
             MobileHome(
-                onPlay = { playlistId, channelId, group -> nav.navigate(Routes.player(playlistId, channelId, group)) },
                 onAddPlaylist = { nav.navigate(Routes.ADD_PLAYLIST) },
                 onOpenMovie = { nav.navigate(Routes.movie(it)) },
                 onOpenSeries = { nav.navigate(Routes.series(it)) },
@@ -77,22 +76,6 @@ fun MobileApp() {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 AddPlaylistScreen(onDone = { nav.popBackStack() }, horizontalPadding = 20.dp)
             }
-        }
-        composable(
-            Routes.PLAYER,
-            arguments = listOf(
-                navArgument("playlistId") { type = NavType.LongType },
-                navArgument("channelId") { type = NavType.LongType },
-                navArgument("group") { type = NavType.StringType; defaultValue = "" },
-            ),
-        ) { entry ->
-            val args = entry.arguments!!
-            MobileLivePlayer(
-                playlistId = args.getLong("playlistId"),
-                channelId = args.getLong("channelId"),
-                group = args.getString("group").orEmpty(),
-                onExit = { nav.popBackStack() },
-            )
         }
     }
 }

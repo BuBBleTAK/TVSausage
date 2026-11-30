@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.mobile
 
+import com.tvsausage.app.ui.player.PlayerViewModel
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
+import android.app.Application
 import com.tvsausage.app.ui.components.showFavoriteToast
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -97,7 +101,6 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
  */
 @Composable
 fun MobileHome(
-    onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
     onOpenMovie: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
@@ -111,10 +114,58 @@ fun MobileHome(
     var tabIndex by rememberSaveable { mutableIntStateOf((initialTab ?: container.playlists.lastSection).coerceIn(0, Tab.entries.size - 1)) }
     val tab = Tab.entries[tabIndex]
 
+    // --- Chaîne regardée : aperçu en haut en portrait, plein écran en paysage.
+    val app = LocalContext.current.applicationContext as Application
+    val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
+    var watchGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var watchChannel by rememberSaveable { mutableLongStateOf(-1L) }
+    var watchToken by remember { mutableIntStateOf(0) }
+    val watchVm: PlayerViewModel? = watchGroup?.let { group ->
+        viewModel(key = "mobile-live-$playlistId-$group") { PlayerViewModel(app, playlistId, group, watchChannel) }
+    }
+    val watching = watchVm != null && tab == Tab.LIVE
+    val orientation = rememberPlayerOrientation()
+    val landscape = isLandscape()
+
+    fun watch(channelId: Long, group: String) {
+        watchChannel = channelId
+        watchGroup = group
+        watchToken++
+    }
+    fun stopWatching() {
+        liveVm.controller.stop()
+        watchGroup = null
+        orientation.release()
+    }
+    // Chaîne choisie dans un groupe déjà ouvert : le lecteur existe déjà, on change de chaîne.
+    LaunchedEffect(watchToken) { if (watchToken > 0) watchVm?.playChannel(watchChannel) }
+
+    if (watching) {
+        PlaybackWindow(immersive = landscape)
+        PauseWhenStopped(onStop = { liveVm.controller.pause() }, onRestart = { liveVm.controller.resume() })
+        DisposableEffect(Unit) {
+            // Image figée (décodeur matériel) : bascule automatique sur le décodeur logiciel.
+            liveVm.controller.stallWatchdog = true
+            onDispose { liveVm.controller.stallWatchdog = false }
+        }
+    }
+    if (watching && landscape && watchVm != null) {
+        // Paysage : plein écran ; Retour ou le bouton repassent en portrait (aperçu).
+        MobileLiveFullscreen(
+            vm = watchVm,
+            onToggleOrientation = { orientation.force(false) },
+            onExit = { orientation.force(false) },
+        )
+        return
+    }
+    // Portrait : Retour ferme d'abord l'aperçu.
+    BackHandler(enabled = watching) { stopWatching() }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            MobileTopBar(
+            // Pendant l'aperçu, la vidéo prend le haut de l'écran.
+            if (!watching) MobileTopBar(
                 vm = liveVm,
                 onSearch = when (tab) {
                     Tab.MOVIES -> ({ onSearch(MediaKind.VOD) })
@@ -129,6 +180,7 @@ fun MobileHome(
                     NavigationBarItem(
                         selected = t == tab,
                         onClick = {
+                            if (t != Tab.LIVE && watchGroup != null) stopWatching()
                             tabIndex = t.ordinal
                             container.playlists.lastSection = t.ordinal
                         },
@@ -148,7 +200,21 @@ fun MobileHome(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.LIVE -> MobileLiveTab(liveVm, onPlay, onAddPlaylist)
+                Tab.LIVE -> MobileLiveTab(
+                    vm = liveVm,
+                    onPlay = { _, channelId, group -> watch(channelId, group) },
+                    onAddPlaylist = onAddPlaylist,
+                    preview = if (watching && watchVm != null) {
+                        {
+                            MobileLivePreview(
+                                vm = watchVm,
+                                onToggleOrientation = { orientation.force(true) },
+                                onClose = ::stopWatching,
+                                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
+                            )
+                        }
+                    } else null,
+                )
                 Tab.MOVIES -> MobileMediaTab(moviesVm, onOpenMovie)
                 Tab.SERIES -> MobileMediaTab(seriesVm, onOpenSeries)
                 Tab.SETTINGS -> Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -233,6 +299,7 @@ private fun MobileLiveTab(
     vm: LiveViewModel,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
@@ -240,8 +307,7 @@ private fun MobileLiveTab(
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // Pas d'aperçu sur téléphone : au retour du lecteur, la lecture s'arrête.
-    LaunchedEffect(Unit) { vm.stopPreview() }
+    val playing by vm.controller.channel.collectAsStateWithLifecycle()
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         MobileWelcome(vm, onAddPlaylist)
@@ -261,6 +327,8 @@ private fun MobileLiveTab(
     }
 
     Column(Modifier.fillMaxSize()) {
+        // Chaîne en cours en haut ; la liste en dessous reste utilisable pour changer de chaîne.
+        preview?.invoke()
         GroupChips(entries, selectedGroup, vm::selectGroup, Modifier.padding(vertical = 8.dp))
         val list = channels
         when {
@@ -288,6 +356,7 @@ private fun MobileLiveTab(
                                 vm.toggleFavorite(channel)
                                 showFavoriteToast(context, !channel.favorite)
                             },
+                            highlighted = preview != null && playing?.id == channel.id,
                         )
                     }
                 }

@@ -21,7 +21,6 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.integration.FakeServer
 import com.tvsausage.app.ui.mobile.MobileHome
-import com.tvsausage.app.ui.mobile.MobileLivePlayer
 import com.tvsausage.app.ui.mobile.MobileMovieDetails
 import com.tvsausage.app.ui.mobile.MobileSearch
 import com.tvsausage.app.ui.mobile.MobileSeriesDetails
@@ -98,11 +97,11 @@ class MobileScreenshotTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun home(tab: Int, onPlay: (Long, Long, String) -> Unit = { _, _, _ -> }, onOpenMovie: (Long) -> Unit = {}) {
+    private fun home(tab: Int, onOpenMovie: (Long) -> Unit = {}) {
         compose.setContent {
             MobileTheme {
                 MobileHome(
-                    onPlay = onPlay, onAddPlaylist = {}, onOpenMovie = onOpenMovie, onOpenSeries = {},
+                    onAddPlaylist = {}, onOpenMovie = onOpenMovie, onOpenSeries = {},
                     onSearch = {}, initialTab = tab,
                 )
             }
@@ -146,14 +145,26 @@ class MobileScreenshotTest {
     /** Onglet TV : puces de groupes, chaînes avec programme en cours ; un appui lance la chaîne. */
     @Test
     fun liveTabPlaysTappedChannel() {
-        var played: Pair<Long, Long>? = null
-        home(0, onPlay = { p, c, _ -> played = p to c })
+        home(0)
         settle()
         compose.onNode(hasText("Le 20h")).assertIsDisplayed()
         capture("m1-tv")
+        // Un appui : la chaîne passe en aperçu en haut, la liste reste en dessous.
         compose.onNode(hasText("France 2")).performClick()
-        settle(300)
-        assertEquals(playlistId to channelId("France 2"), played)
+        settle(1000)
+        val controller = app.container.liveController
+        assertEquals("France 2", controller.channel.value?.name)
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertExists()
+        capture("m1b-tv-apercu")
+        // Une autre chaîne de la liste : l'aperçu change de chaîne.
+        compose.onAllNodes(hasText("M6")).onFirst().performClick()
+        settle(1000)
+        assertEquals("M6", controller.channel.value?.name)
+        // Retour : l'aperçu se ferme.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+        assertEquals(null, controller.channel.value)
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertDoesNotExist()
     }
 
     @Test
@@ -238,9 +249,10 @@ class MobileScreenshotTest {
     @Test
     @Config(qualifiers = "w997dp-h448dp-land-xxhdpi")
     fun livePlayer() {
-        compose.setContent {
-            MobileTheme { MobileLivePlayer(playlistId = playlistId, channelId = channelId("TF1"), group = GroupKey.ALL, onExit = {}) }
-        }
+        // Paysage : la chaîne choisie passe directement en plein écran.
+        home(0)
+        settle()
+        compose.onNode(hasText("TF1")).performClick()
         settle()
         compose.onNode(hasText("TF1")).assertIsDisplayed()
         capture("m8-lecteur-tv")
@@ -271,6 +283,7 @@ class MobileScreenshotTest {
         compose.setContent { MobileTheme { MobileVodPlayer(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0, onExit = {}) } }
         settle()
         compose.onNode(hasContentDescription("Back")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertIsDisplayed()
         capture("m10-lecteur-film")
     }
 }

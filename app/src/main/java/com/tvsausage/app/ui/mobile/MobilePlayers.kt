@@ -2,6 +2,8 @@
 
 package com.tvsausage.app.ui.mobile
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.filled.Close
 import com.tvsausage.app.ui.components.appLifecycle
 import android.app.Application
 import android.graphics.Color as AndroidColor
@@ -102,14 +104,12 @@ import kotlin.math.abs
 private enum class LivePanel { CHANNELS, AUDIO, SUBTITLES }
 
 /**
- * Lecteur TV mobile, plein écran en paysage. Un appui affiche ou masque les commandes ;
- * un glissement vertical change de chaîne ; Retour ferme d'abord le panneau ouvert.
+ * Lecteur TV mobile en plein écran (paysage). Un appui affiche ou masque les commandes ; un
+ * glissement vertical change de chaîne ; Retour ferme d'abord le panneau ouvert, puis repasse
+ * en portrait ([onExit]). L'accueil gère l'orientation, la pause en arrière-plan et l'arrêt.
  */
 @Composable
-fun MobileLivePlayer(playlistId: Long, channelId: Long, group: String, onExit: () -> Unit) {
-    LandscapeFullscreen()
-    val app = LocalContext.current.applicationContext as Application
-    val vm: PlayerViewModel = viewModel { PlayerViewModel(app, playlistId, group, channelId) }
+fun MobileLiveFullscreen(vm: PlayerViewModel, onToggleOrientation: () -> Unit, onExit: () -> Unit) {
     val channels by vm.channels.collectAsStateWithLifecycle()
     val index by vm.index.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
@@ -126,17 +126,7 @@ fun MobileLivePlayer(playlistId: Long, channelId: Long, group: String, onExit: (
         if (overlay && panel == null) { delay(4_000); overlay = false }
     }
     LaunchedEffect(index) { if (index >= 0) { overlay = true; activity++ } }
-    PauseWhenStopped(onStop = { vm.controller.pause() }, onRestart = { vm.controller.resume() })
-    // Pas d'aperçu à entretenir sur téléphone : en quittant le lecteur, la lecture s'arrête.
-    DisposableEffect(Unit) {
-        // Image figée (décodeur matériel) : bascule automatique sur le décodeur logiciel.
-        vm.controller.stallWatchdog = true
-        onDispose {
-            vm.controller.stallWatchdog = false
-            vm.controller.stop()
-        }
-    }
-    BackHandler(enabled = panel != null) { panel = null }
+    BackHandler { if (panel != null) panel = null else onExit() }
 
     val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -183,6 +173,7 @@ fun MobileLivePlayer(playlistId: Long, channelId: Long, group: String, onExit: (
                             tint = if (current.favorite) NeonCyan else Sand.copy(alpha = 0.5f),
                         )
                     }
+                    RotateButton(onToggleOrientation)
                 }
                 Row(
                     Modifier.align(Alignment.Center),
@@ -219,6 +210,100 @@ fun MobileLivePlayer(playlistId: Long, channelId: Long, group: String, onExit: (
             )
             null -> Unit
         }
+    }
+}
+
+/**
+ * Aperçu TV en portrait, en haut de l'onglet TV : vidéo 16:9 (un appui affiche les commandes,
+ * un double appui passe en plein écran), puis la chaîne et son programme en cours.
+ */
+@Composable
+fun MobileLivePreview(
+    vm: PlayerViewModel,
+    onToggleOrientation: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val channels by vm.channels.collectAsStateWithLifecycle()
+    val index by vm.index.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val programmes by vm.programmes.collectAsStateWithLifecycle()
+    val playing by vm.controller.channel.collectAsStateWithLifecycle()
+    val exo = vm.controller.player.exoPlayer
+    val isPlaying = rememberIsPlaying(exo)
+    var overlay by remember { mutableStateOf(true) }
+    var activity by remember { mutableIntStateOf(0) }
+    LaunchedEffect(overlay, activity) { if (overlay) { delay(3_000); overlay = false } }
+    LaunchedEffect(playing?.id) { overlay = true; activity++ }
+    val current = playing ?: channels.getOrNull(index)
+
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+            VideoSurface(exo)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { overlay = !overlay }, onDoubleTap = { onToggleOrientation() })
+                    },
+            )
+            if (!overlay) LiveStatus(status, Modifier.align(Alignment.Center))
+            androidx.compose.animation.AnimatedVisibility(visible = overlay, enter = fadeIn(), exit = fadeOut()) {
+                Box(Modifier.fillMaxSize().background(NightInk.copy(alpha = 0.45f))) {
+                    IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopStart)) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.player_close), tint = Sand)
+                    }
+                    RotateButton(onToggleOrientation, Modifier.align(Alignment.TopEnd))
+                    Row(
+                        Modifier.align(Alignment.Center),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RoundIcon(Icons.Filled.KeyboardArrowLeft, stringResource(R.string.channel_previous)) { vm.zap(-1); activity++ }
+                        PlayPauseButton(isPlaying) { vm.controller.player.togglePause(); activity++ }
+                        RoundIcon(Icons.Filled.KeyboardArrowRight, stringResource(R.string.channel_next)) { vm.zap(+1); activity++ }
+                    }
+                }
+            }
+        }
+        if (current != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChannelLogo(current.logo, current.name, size = 32.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    current.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Sand,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { vm.toggleFavorite(current) }) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = stringResource(if (current.favorite) R.string.player_unfavorite else R.string.player_favorite),
+                        tint = if (current.favorite) NeonCyan else Sand.copy(alpha = 0.5f),
+                    )
+                }
+            }
+            NowNext(
+                programmes = programmes,
+                descriptionLines = 1,
+                showEmpty = false,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+}
+
+/** Bouton portrait ⇄ paysage. */
+@Composable
+internal fun RotateButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(RotateScreenIcon, contentDescription = stringResource(R.string.player_rotate), tint = Sand)
     }
 }
 
@@ -274,7 +359,10 @@ private fun LiveStatus(status: PlaybackStatus, modifier: Modifier) {
  */
 @Composable
 fun MobileVodPlayer(kind: String, id: Long, episodeId: Long, startMs: Long, onExit: () -> Unit) {
-    LandscapeFullscreen()
+    // Démarre en paysage ; le bouton (ou la rotation du téléphone) permet de passer en portrait.
+    val orientation = rememberPlayerOrientation(startLandscape = true)
+    val landscape = isLandscape()
+    PlaybackWindow(immersive = landscape)
     val app = LocalContext.current.applicationContext as Application
     val vm: VodPlayerViewModel = viewModel { VodPlayerViewModel(app, kind, id, episodeId, startMs) }
     val title by vm.title.collectAsStateWithLifecycle()
@@ -359,10 +447,11 @@ fun MobileVodPlayer(kind: String, id: Long, episodeId: Long, startMs: Long, onEx
                         title,
                         style = MaterialTheme.typography.titleLarge,
                         color = Sand,
-                        maxLines = 1,
+                        maxLines = if (landscape) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 4.dp),
                     )
+                    RotateButton({ orientation.force(!landscape); activity++ })
                 }
                 Row(
                     Modifier.align(Alignment.Center),
@@ -421,7 +510,7 @@ fun MobileVodPlayer(kind: String, id: Long, episodeId: Long, startMs: Long, onEx
 // ---------------------------------------------------------------- Éléments communs
 
 @Composable
-private fun VideoSurface(exo: ExoPlayer) {
+internal fun VideoSurface(exo: ExoPlayer) {
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
@@ -440,7 +529,7 @@ private fun VideoSurface(exo: ExoPlayer) {
 }
 
 @Composable
-private fun rememberIsPlaying(exo: ExoPlayer): Boolean {
+internal fun rememberIsPlaying(exo: ExoPlayer): Boolean {
     var playing by remember { mutableStateOf(exo.isPlaying) }
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
@@ -454,7 +543,7 @@ private fun rememberIsPlaying(exo: ExoPlayer): Boolean {
 
 /** Mise en pause quand l'app passe en arrière-plan. */
 @Composable
-private fun PauseWhenStopped(onStop: () -> Unit, onRestart: () -> Unit) {
+internal fun PauseWhenStopped(onStop: () -> Unit, onRestart: () -> Unit) {
     val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         var stopped = false
