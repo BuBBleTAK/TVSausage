@@ -1,5 +1,11 @@
 package com.tvsausage.app.ui.vod
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import com.tvsausage.app.ui.theme.NightInk
 import com.tvsausage.app.ui.theme.SunsetPink
 import com.tvsausage.app.ui.theme.GoldenHour
@@ -53,7 +59,11 @@ fun metaLine(year: Int?, durationSecs: Int?, rating: Double?, genre: String?): S
 
 @Composable
 fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
-    Column(modifier) {
+    // À la sélection, on fait défiler jusqu'au bloc entier (affiche + titre, plus une marge) :
+    // la grille, d'elle-même, ne montrait que l'affiche et laissait le titre sous le bord.
+    val bringIntoView = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(modifier.bringIntoViewRequester(bringIntoView)) {
         Card(
             onClick = onClick,
             onLongClick = onLongClick,
@@ -64,7 +74,16 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
                 focusedBorder = Border(BorderStroke(3.dp, SunsetPink), shape = RoundedCornerShape(16.dp)),
             ),
             glow = CardDefaults.glow(focusedGlow = Glow(elevationColor = SunsetPink.copy(alpha = 0.6f), elevation = 18.dp)),
-            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .onFocusChanged { state ->
+                    if (state.isFocused) {
+                        scope.launch {
+                            bringIntoView.bringIntoView()
+                        }
+                    }
+                },
         ) {
             Box(Modifier.fillMaxSize().background(SurfaceHigh)) {
                 // Le titre reste visible derrière l'affiche : il sert de repli si l'image manque.
@@ -94,7 +113,8 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            // Marge sous le titre : elle fait partie du bloc ramené à l'écran à la sélection.
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 10.dp),
         )
     }
 }

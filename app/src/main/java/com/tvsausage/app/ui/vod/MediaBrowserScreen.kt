@@ -318,7 +318,7 @@ private fun PosterGrid(
         scope.launch {
             try {
                 repeat(3) {
-                    val row = (gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 300) + 16
+                    val row = (gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 300) + 6
                     gridState.scrollBy(if (down) row.toFloat() else -row.toFloat())
                     withFrameNanos { }
                     val requester = itemFocus[target]
@@ -347,7 +347,8 @@ private fun PosterGrid(
         columns = GridCells.Adaptive(minSize = 112.dp),
         contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxSize()
             .onFocusChanged { groupsState.contentFocused = it.hasFocus }

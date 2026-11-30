@@ -191,7 +191,7 @@ class ScreenshotTest {
     /** ▼ / ▲ dans la grille d'affiches : on reste dans la même colonne. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    @Config(qualifiers = "w600dp-h420dp-land-television-xhdpi")
+    @Config(qualifiers = "w600dp-h540dp-land-television-xhdpi")
     fun posterGridKeepsColumnOnDownAndUp() {
         home(1)
         settle()
@@ -200,6 +200,14 @@ class ScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         settle(1000)
         compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+        // Le titre sous l'affiche sélectionnée est entièrement à l'écran.
+        val screenBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        compose.onAllNodes(hasText("Matrix")).fetchSemanticsNodes().forEach {
+            // Position non rognée : les limites « boundsInRoot » sont coupées au bord visible.
+            val bottom = it.positionInRoot.y + it.size.height
+            assert(bottom <= screenBottom + 1f) { "Titre sous le bord de l'écran : bas=$bottom / écran=$screenBottom" }
+        }
+        capture("2d-films-rangee-suivante")
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         settle(1000)
         compose.onNode(hasText("Interstellar") and isFocused()).assertExists()
