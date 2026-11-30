@@ -82,6 +82,14 @@ class MobileScreenshotTest {
         compose.waitForIdle()
     }
 
+    /** Attend (jusqu'à 5 s) qu'un texte apparaisse : les données arrivent de Room en tâche de fond. */
+    private fun waitForText(text: String) {
+        repeat(50) {
+            if (compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()) return
+            settle(100)
+        }
+    }
+
     private fun capture(name: String) {
         val root = compose.activity.window.decorView.rootView
         val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
@@ -124,6 +132,7 @@ class MobileScreenshotTest {
     fun settingsButtonsRespondToTouch() {
         home(3)
         settle()
+        waitForText("Delete")
         compose.onNode(hasText("Delete")).performClick()
         settle(500)
         compose.onNode(hasText("Delete")).assertDoesNotExist()

@@ -188,6 +188,43 @@ class ScreenshotTest {
         return found
     }
 
+    /** ▼ / ▲ dans la grille d'affiches : on reste dans la même colonne. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w600dp-h420dp-land-television-xhdpi")
+    fun posterGridKeepsColumnOnDownAndUp() {
+        home(1)
+        settle()
+        focusable("Interstellar")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(1000)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(1000)
+        compose.onNode(hasText("Interstellar") and isFocused()).assertExists()
+    }
+
+    /** Fiche avec un long titre et un long résumé : les boutons restent entiers et visibles. */
+    @Test
+    fun longPlotKeepsButtonsVisible() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        val longPlot = List(30) { "Une phrase de résumé assez longue pour remplir plusieurs lignes." }.joinToString(" ")
+        app.container.database.openHelper.writableDatabase.execSQL(
+            "UPDATE vod SET name = ?, plot = ? WHERE id = ?",
+            arrayOf("Un titre de film vraiment très long qui tient sur deux lignes au moins (FR) FHD 2025", longPlot, id),
+        )
+        compose.setContent { TvSausageTheme { MovieDetailsScreen(id = id, onPlay = {}) } }
+        settle(2500)
+        capture("4b-fiche-film-long-resume")
+        val play = compose.onNode(hasText("Play")).fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val heightDp = play.height / compose.density.density
+        assert(heightDp >= 36f && play.bottom <= screen.bottom) { "Bouton Lecture tronqué ou hors écran : $heightDp dp, $play" }
+    }
+
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
     @Test
     fun startupOpensRail() {

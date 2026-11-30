@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import com.tvsausage.app.ui.components.showFavoriteToast
 import com.tvsausage.app.ui.components.SectionHeader
@@ -284,11 +288,38 @@ private fun PosterGrid(
 ) {
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
-    val columns by remember {
+    // Plus grande valeur vue : quand seule la dernière rangée (incomplète) est affichée, le
+    // nombre de colonnes visibles serait trop petit.
+    val visibleColumns by remember {
         derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1 }
     }
+    var columns by remember(groupKey) { mutableIntStateOf(1) }
+    if (visibleColumns > columns) columns = visibleColumns
     val restoreIndex = remember(groupKey) { items.indexOfFirst { it.id == restoreId } }
     val restoreFocus = remember { FocusRequester() }
+    // ▲▼ gérés ici : la recherche de focus automatique de la grille, quand la rangée visée
+    // n'est pas encore affichée, sélectionne son premier élément au lieu de celui du dessous.
+    val itemFocus = remember(groupKey) { mutableMapOf<Int, FocusRequester>() }
+    val scope = rememberCoroutineScope()
+
+    /** Sélectionne l'affiche [target], en faisant défiler d'une rangée si elle n'est pas affichée. */
+    fun focusItem(target: Int, down: Boolean) {
+        scope.launch {
+            repeat(6) {
+                val info = gridState.layoutInfo
+                val shown = info.visibleItemsInfo.firstOrNull { it.index == target }
+                val fullyShown = shown != null && shown.offset.y >= 0 &&
+                    shown.offset.y + shown.size.height <= info.viewportEndOffset
+                if (!fullyShown) {
+                    val row = (info.visibleItemsInfo.firstOrNull()?.size?.height ?: 300) + 16
+                    gridState.animateScrollBy(if (down) row.toFloat() else -row.toFloat())
+                }
+                withFrameNanos { }
+                val requester = itemFocus[target]
+                if (requester != null && runCatching { requester.requestFocus() }.isSuccess) return@launch
+            }
+        }
+    }
 
     LaunchedEffect(groupKey) {
         if (restoreIndex >= 0 && shouldRestoreFocus()) {
@@ -311,19 +342,32 @@ private fun PosterGrid(
             .focusRestorer(),
     ) {
         itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+            val requester = remember { FocusRequester() }
+            DisposableEffect(index, requester) {
+                itemFocus[index] = requester
+                onDispose { if (itemFocus[index] === requester) itemFocus.remove(index) }
+            }
             PosterCard(
                 item = item,
                 onClick = { onOpen(item.id) },
                 onLongClick = { onLongPress(item.id) },
-                modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                modifier = Modifier.focusRequester(requester)
+                    .then(if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
                     .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
                     .leftOpensGroups(groupsState, enabled = index % columns == 0)
                     .onPreviewKeyEvent { event ->
-                        if (index < columns && event.type == KeyEventType.KeyDown &&
-                            event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
-                        ) {
-                            runCatching { searchFocus.requestFocus() }.isSuccess
-                        } else false
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key.nativeKeyCode) {
+                            android.view.KeyEvent.KEYCODE_DPAD_UP ->
+                                if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
+                                else { focusItem(index - columns, down = false); true }
+                            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                val lastRow = (items.size - 1) / columns
+                                if (index / columns >= lastRow) true // dernière rangée : on reste
+                                else { focusItem((index + columns).coerceAtMost(items.size - 1), down = true); true }
+                            }
+                            else -> false
+                        }
                     }
                     .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
             )
