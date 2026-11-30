@@ -1,7 +1,7 @@
 package com.tvsausage.app.ui.vod
 
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
@@ -302,21 +302,33 @@ private fun PosterGrid(
     val itemFocus = remember(groupKey) { mutableMapOf<Int, FocusRequester>() }
     val scope = rememberCoroutineScope()
 
-    /** Sélectionne l'affiche [target], en faisant défiler d'une rangée si elle n'est pas affichée. */
+    // Un seul déplacement en attente à la fois : les appuis répétés pendant qu'une rangée
+    // s'affiche sont ignorés (sinon ils s'empilent et la grille défile sans fin).
+    var moving by remember { mutableStateOf(false) }
+
+    /**
+     * Sélectionne l'affiche [target]. Si elle est déjà composée (cas habituel), la sélection y
+     * va directement et la grille défile d'elle-même ; sinon, on fait apparaître sa rangée
+     * d'un coup, puis on la sélectionne.
+     */
     fun focusItem(target: Int, down: Boolean) {
+        itemFocus[target]?.let { if (runCatching { it.requestFocus() }.isSuccess) return }
+        if (moving) return
+        moving = true
         scope.launch {
-            repeat(6) {
-                val info = gridState.layoutInfo
-                val shown = info.visibleItemsInfo.firstOrNull { it.index == target }
-                val fullyShown = shown != null && shown.offset.y >= 0 &&
-                    shown.offset.y + shown.size.height <= info.viewportEndOffset
-                if (!fullyShown) {
-                    val row = (info.visibleItemsInfo.firstOrNull()?.size?.height ?: 300) + 16
-                    gridState.animateScrollBy(if (down) row.toFloat() else -row.toFloat())
+            try {
+                repeat(3) {
+                    val row = (gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height ?: 300) + 16
+                    gridState.scrollBy(if (down) row.toFloat() else -row.toFloat())
+                    withFrameNanos { }
+                    val requester = itemFocus[target]
+                    if (requester != null) {
+                        requester.requestFocus()
+                        return@launch
+                    }
                 }
-                withFrameNanos { }
-                val requester = itemFocus[target]
-                if (requester != null && runCatching { requester.requestFocus() }.isSuccess) return@launch
+            } finally {
+                moving = false
             }
         }
     }
@@ -357,7 +369,11 @@ private fun PosterGrid(
                     .leftOpensGroups(groupsState, enabled = index % columns == 0)
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (event.key.nativeKeyCode) {
+                        val code = event.key.nativeKeyCode
+                        val vertical = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+                            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                        if (vertical && moving) return@onPreviewKeyEvent true
+                        when (code) {
                             android.view.KeyEvent.KEYCODE_DPAD_UP ->
                                 if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
                                 else { focusItem(index - columns, down = false); true }

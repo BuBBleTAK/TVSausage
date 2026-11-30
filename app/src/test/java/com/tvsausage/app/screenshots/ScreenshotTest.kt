@@ -203,9 +203,14 @@ class ScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         settle(1000)
         compose.onNode(hasText("Interstellar") and isFocused()).assertExists()
+        // Appuis répétés sans attendre : la sélection s'arrête sur la dernière rangée, sans s'emballer.
+        repeat(6) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        settle(1500)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
     }
 
     /** Fiche avec un long titre et un long résumé : les boutons restent entiers et visibles. */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun longPlotKeepsButtonsVisible() {
         val id = runBlocking {
@@ -223,6 +228,17 @@ class ScreenshotTest {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val heightDp = play.height / compose.density.density
         assert(heightDp >= 36f && play.bottom <= screen.bottom) { "Bouton Lecture tronqué ou hors écran : $heightDp dp, $play" }
+        // Résumé tronqué : ▲ depuis Lecture le sélectionne, ▼ le fait défiler puis revient aux boutons.
+        compose.onNode(hasText("▲ READ THE FULL SUMMARY")).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(600)
+        compose.onNode(hasText("▲▼ SCROLL · ▼ AT THE END: BUTTONS")).assertExists()
+        capture("4c-fiche-film-resume-selectionne")
+        repeat(12) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(400) }
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
     }
 
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */

@@ -110,4 +110,6 @@
     <string name="favorite_removed">Retiré des favoris</string>
     <string name="search_result_one">résultat</string>
     <string name="search_result_other">résultats</string>
+    <string name="plot_more_hint">▲ Lire tout le résumé</string>
+    <string name="plot_scroll_hint">▲▼ Faire défiler · ▼ à la fin : boutons</string>
 </resources>

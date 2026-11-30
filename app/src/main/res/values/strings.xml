@@ -111,4 +111,6 @@
     <string name="favorite_removed">Removed from favorites</string>
     <string name="search_result_one">result</string>
     <string name="search_result_other">results</string>
+    <string name="plot_more_hint">▲ Read the full summary</string>
+    <string name="plot_scroll_hint">▲▼ Scroll · ▼ at the end: buttons</string>
 </resources>
