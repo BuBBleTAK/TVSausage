@@ -2,8 +2,6 @@ package com.tvsausage.app.ui.mobile
 
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.remember
-import android.view.OrientationEventListener
-import android.provider.Settings
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
@@ -90,46 +88,21 @@ fun MobileTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * Orientation des lecteurs du téléphone. Le bouton « portrait / paysage » force une orientation ;
- * dès que le téléphone est tenu dans ce sens (et si la rotation automatique est activée), on
- * rend la main au capteur : tourner le téléphone rebascule ensuite librement.
+ * Orientation des lecteurs du téléphone. Le bouton « portrait / paysage » verrouille
+ * l'orientation choisie : elle ne change plus en tournant le téléphone, jusqu'au prochain
+ * appui ou jusqu'à la sortie du lecteur (la rotation automatique reprend alors).
  */
 class PlayerOrientation internal constructor(private val activity: Activity?) {
-    private var forcedLandscape: Boolean? = null
-
-    private val listener: OrientationEventListener? = activity?.let {
-        object : OrientationEventListener(it) {
-            override fun onOrientationChanged(degrees: Int) {
-                val forced = forcedLandscape ?: return
-                if (degrees == ORIENTATION_UNKNOWN) return
-                val heldLandscape = degrees in 60..120 || degrees in 240..300
-                val heldPortrait = degrees <= 25 || degrees >= 335
-                if ((forced && heldLandscape) || (!forced && heldPortrait)) {
-                    if (autoRotateEnabled()) release()
-                }
-            }
-        }
-    }
-
-    /** Force le paysage ([landscape]) ou le portrait. */
+    /** Verrouille le paysage ([landscape]) ou le portrait. */
     fun force(landscape: Boolean) {
-        val act = activity ?: return
-        forcedLandscape = landscape
-        act.requestedOrientation =
+        activity?.requestedOrientation =
             if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        listener?.takeIf { it.canDetectOrientation() }?.enable()
     }
 
     /** Rend la main au capteur (et au réglage de rotation automatique). */
     fun release() {
-        forcedLandscape = null
-        listener?.disable()
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
-
-    private fun autoRotateEnabled(): Boolean = activity?.let {
-        Settings.System.getInt(it.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
-    } ?: false
 }
 
 /** [PlayerOrientation] lié à l'écran : rendu au capteur quand l'écran disparaît. */

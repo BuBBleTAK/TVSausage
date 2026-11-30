@@ -210,7 +210,6 @@ fun MobileHome(
                                 vm = watchVm,
                                 onToggleOrientation = { orientation.force(true) },
                                 onClose = ::stopWatching,
-                                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
                             )
                         }
                     } else null,
