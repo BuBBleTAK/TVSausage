@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.vod
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import com.tvsausage.app.ui.theme.NightInk
 import com.tvsausage.app.ui.theme.SunsetPink
 import com.tvsausage.app.ui.theme.GoldenHour
@@ -94,7 +98,7 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 10.dp),
         )
     }
 }

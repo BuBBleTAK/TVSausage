@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import com.tvsausage.app.ui.vod.SearchScreen
 import androidx.compose.ui.test.isFocused
@@ -38,6 +39,7 @@ import com.tvsausage.app.ui.vod.SeriesDetailsScreen
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +67,10 @@ class ScreenshotTest {
 
     @Before
     fun setUp() = runBlocking {
+        // Comme une vraie Android TV (Shield) : Compose y adopte son défilement « pivot » propre
+        // à la TV ; sans cela, les tests ne voyaient pas certains défauts de défilement.
+        org.robolectric.Shadows.shadowOf(app.packageManager)
+            .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         server = FakeServer().start()
         val c = app.container
         playlistId = c.playlists.addXtream("Démo", server.base, "user", "pass")
@@ -124,6 +130,144 @@ class ScreenshotTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(2500)
         capture("1-tv-en-direct")
+    }
+
+    /**
+     * Aperçu → plein écran → Retour : la chaîne regardée continue en aperçu, sans que le
+     * flux soit arrêté ni relancé.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backFromFullscreenKeepsPreviewPlaying() {
+        app.container.playlists.lastSection = 0
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.AppNavigation() } }
+        settle()
+        focusable("France 2")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // aperçu
+        settle(1000)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) } // plein écran
+        settle(1000)
+        val controller = app.container.liveController
+        val exo = controller.player.exoPlayer
+        val url = controller.player.currentUrl
+        assert(url != null) { "Aucun flux en plein écran" }
+        assert(exo.playWhenReady) { "Lecture mise en pause en passant en plein écran" }
+        val prepares = mutableListOf<Int>()
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { prepares += state }
+        }
+        exo.addListener(listener)
+        val viewInFullscreen = playerViews()
+        assertEquals("Une seule vue vidéo", 1, viewInFullscreen.size)
+        backKey()
+        backKey()
+        settle(1500)
+        exo.removeListener(listener)
+        // Même surface vidéo qu'en plein écran : le décodeur n'a pas à redémarrer.
+        assertEquals(viewInFullscreen, playerViews())
+        // Et elle est bien à la place de l'aperçu (en haut à droite), pas rangée hors de l'écran.
+        val video = playerViews().single()
+        val pos = IntArray(2).also { video.getLocationInWindow(it) }
+        val screen = compose.activity.window.decorView
+        assert(pos[0] > screen.width / 2 && pos[1] >= 0 && pos[1] < screen.height / 2) {
+            "Vidéo hors de l'aperçu : x=${pos[0]} y=${pos[1]} ${video.width}x${video.height}"
+        }
+        assert(video.width in 1 until screen.width) { "Taille de la vidéo : ${video.width}x${video.height}" }
+        assertEquals("France 2", controller.channel.value?.name)
+        assertEquals(url, controller.player.currentUrl)
+        // La lecture continue : pas de mise en pause en quittant le plein écran.
+        assert(exo.playWhenReady) { "Lecture mise en pause au retour du plein écran" }
+        assert(androidx.media3.common.Player.STATE_IDLE !in prepares) { "Flux arrêté au retour : $prepares" }
+        capture("1c-retour-plein-ecran")
+    }
+
+    /** Aucune partie de l'affiche ni du titre [name] n'est visible (rangée sortie de l'écran). */
+    private fun assertRowHidden(name: String) {
+        compose.onAllNodes(hasText(name)).fetchSemanticsNodes().forEach {
+            assert(it.boundsInRoot.height <= 0.5f) { "« $name » encore visible : ${it.boundsInRoot}" }
+        }
+    }
+
+    private fun playerViews(): List<android.view.View> {
+        val found = mutableListOf<android.view.View>()
+        fun walk(v: android.view.View) {
+            if (v is androidx.media3.ui.PlayerView) found += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(compose.activity.window.decorView)
+        return found
+    }
+
+    /** ▼ / ▲ dans la grille d'affiches : on reste dans la même colonne. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w600dp-h540dp-land-television-xhdpi")
+    fun posterGridKeepsColumnOnDownAndUp() {
+        home(1)
+        settle()
+        focusable("Interstellar")
+        settle(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        settle(1000)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+        // Le titre sous l'affiche sélectionnée est entièrement à l'écran.
+        val screenBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        compose.onAllNodes(hasText("Matrix")).fetchSemanticsNodes().forEach {
+            // Position non rognée : les limites « boundsInRoot » sont coupées au bord visible.
+            val bottom = it.positionInRoot.y + it.size.height
+            assert(bottom <= screenBottom + 1f) { "Titre sous le bord de l'écran : bas=$bottom / écran=$screenBottom" }
+        }
+        assertRowHidden("Interstellar")
+        capture("2d-films-rangee-suivante")
+        // ◀ puis ▶ dans la même rangée : rien ne bouge, la rangée du dessus reste masquée.
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(600)
+        compose.onNode(hasText("Dune") and isFocused()).assertExists()
+        assertRowHidden("Interstellar")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        settle(600)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+        assertRowHidden("Interstellar")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(1000)
+        compose.onNode(hasText("Interstellar") and isFocused()).assertExists()
+        // Appuis répétés sans attendre : la sélection s'arrête sur la dernière rangée, sans s'emballer.
+        repeat(6) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        settle(1500)
+        compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+    }
+
+    /** Fiche avec un long titre et un long résumé : les boutons restent entiers et visibles. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun longPlotKeepsButtonsVisible() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
+        }
+        val longPlot = List(30) { "Une phrase de résumé assez longue pour remplir plusieurs lignes." }.joinToString(" ")
+        app.container.database.openHelper.writableDatabase.execSQL(
+            "UPDATE vod SET name = ?, plot = ? WHERE id = ?",
+            arrayOf("Un titre de film vraiment très long qui tient sur deux lignes au moins (FR) FHD 2025", longPlot, id),
+        )
+        compose.setContent { TvSausageTheme { MovieDetailsScreen(id = id, onPlay = {}) } }
+        settle(2500)
+        capture("4b-fiche-film-long-resume")
+        val play = compose.onNode(hasText("Play")).fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val heightDp = play.height / compose.density.density
+        assert(heightDp >= 36f && play.bottom <= screen.bottom) { "Bouton Lecture tronqué ou hors écran : $heightDp dp, $play" }
+        // Résumé tronqué : ▲ depuis Lecture le sélectionne, ▼ le fait défiler puis revient aux boutons.
+        compose.onNode(hasText("▲ READ THE FULL SUMMARY")).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        settle(600)
+        compose.onNode(hasText("▲▼ SCROLL · ▼ AT THE END: BUTTONS")).assertExists()
+        capture("4c-fiche-film-resume-selectionne")
+        repeat(12) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(400) }
+        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        }
+        assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
     }
 
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
@@ -397,6 +541,11 @@ class ScreenshotTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("asterix")
         settle(1200)
         compose.onAllNodes(hasText("Astérix : Mission Cléopâtre")).onFirst().assertExists()
+        // Touche « Rechercher » (loupe) du clavier : la sélection passe sur le premier résultat.
+        compose.onNode(hasSetTextAction()).performTextReplacement("dune")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        settle(800)
+        compose.onNode(hasText("Dune") and isFocused()).assertExists()
     }
 
     @OptIn(ExperimentalTestApi::class)

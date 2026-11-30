@@ -2,6 +2,7 @@
 
 package com.tvsausage.app.ui.player
 
+import com.tvsausage.app.ui.components.appLifecycle
 import com.tvsausage.app.ui.theme.Sand
 import com.tvsausage.app.ui.theme.TextMuted
 import com.tvsausage.app.ui.theme.GlassInk
@@ -58,6 +59,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +134,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     LaunchedEffect(overlay) { if (overlay != Overlay.CHANNELS) vm.clearListFocus() }
 
     // Retour à l'accueil Android : on coupe le son ; au retour, on recale sur le direct.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         var stopped = false
         val observer = LifecycleEventObserver { _, event ->
@@ -157,10 +159,19 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
     // Filet de sécurité si Retour arrive par un autre chemin (geste, etc.).
     BackHandler { onBack() }
 
+    // Vidéo partagée avec l'aperçu de la liste (même surface : pas de coupure à l'aller ni au retour).
+    val shared = LocalSharedVideo.current
+    val videoSlot = Modifier.sharedVideoSlot()
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .then(if (shared != null) videoSlot else Modifier.background(Color.Black))
             // onPreviewKeyEvent : vu avant les enfants, donc fiable même si le focus est ailleurs dans l'écran.
             .onPreviewKeyEvent { event ->
                 // Retour capté ici, avant le système de focus de Compose : sinon le premier appui
@@ -202,7 +213,7 @@ fun PlayerScreen(playlistId: Long, channelId: Long, group: String, onExit: () ->
             .focusRequester(rootFocus)
             .focusable(),
     ) {
-        AndroidView(
+        if (shared == null) AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     useController = false

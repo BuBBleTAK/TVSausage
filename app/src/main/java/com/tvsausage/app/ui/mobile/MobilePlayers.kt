@@ -2,6 +2,7 @@
 
 package com.tvsausage.app.ui.mobile
 
+import com.tvsausage.app.ui.components.appLifecycle
 import android.app.Application
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
@@ -454,7 +455,7 @@ private fun rememberIsPlaying(exo: ExoPlayer): Boolean {
 /** Mise en pause quand l'app passe en arrière-plan. */
 @Composable
 private fun PauseWhenStopped(onStop: () -> Unit, onRestart: () -> Unit) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = appLifecycle()
     DisposableEffect(lifecycle) {
         var stopped = false
         val observer = LifecycleEventObserver { _, event ->

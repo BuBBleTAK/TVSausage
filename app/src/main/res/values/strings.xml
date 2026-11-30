@@ -102,7 +102,6 @@
     <string name="search">Search</string>
     <string name="search_movies">Search a movie</string>
     <string name="search_series">Search a series</string>
-    <string name="search_hint">Type a title</string>
     <string name="search_no_results">No results</string>
     <string name="pip_current_channel">Now playing</string>
     <string name="back">Back</string>
@@ -110,4 +109,8 @@
     <string name="channel_next">Next channel</string>
     <string name="favorite_added">Added to favorites</string>
     <string name="favorite_removed">Removed from favorites</string>
+    <string name="search_result_one">result</string>
+    <string name="search_result_other">results</string>
+    <string name="plot_more_hint">▲ Read the full summary</string>
+    <string name="plot_scroll_hint">▲▼ Scroll · ▼ at the end: buttons</string>
 </resources>

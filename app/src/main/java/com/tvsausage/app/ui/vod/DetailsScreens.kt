@@ -1,5 +1,21 @@
 package com.tvsausage.app.ui.vod
 
+import com.tvsausage.app.ui.theme.Overline
+import com.tvsausage.app.ui.theme.Sand
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.tv.material3.Icon
@@ -167,12 +183,16 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
         Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 48.dp)) {
             Poster(m.poster, m.name)
             Spacer(Modifier.width(40.dp))
-            Column(Modifier.weight(1f)) {
+            // Défilante : avec un titre sur deux lignes et un long résumé, les boutons restent
+            // accessibles (la sélection fait défiler jusqu'à eux).
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 SunsetTitle(m.name, MaterialTheme.typography.displayMedium)
                 MetaText(metaLine(m.year, m.durationSecs, m.rating, m.genre))
                 Plot(
                     plot = m.plot,
                     pending = !m.infoLoaded && m.remoteId != null && error == null,
+                    maxLines = 6,
+                    exitDown = focus,
                 )
                 Credits(m.director, m.cast)
                 error?.let {
@@ -236,12 +256,12 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
     Box(Modifier.fillMaxSize().background(Background)) {
         Backdrop(s.backdrop ?: s.cover)
         Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp)) {
-            Column(Modifier.width(420.dp)) {
+            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState())) {
                 Poster(s.cover, s.name, width = 200)
                 Spacer(Modifier.height(16.dp))
                 SunsetTitle(s.name, MaterialTheme.typography.headlineLarge)
                 MetaText(metaLine(s.year, null, s.rating, s.genre))
-                Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 7)
+                Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 6)
                 Credits(s.director, s.cast)
                 FavoriteButton(favorite, vm::toggleFavorite, Modifier.padding(top = 16.dp))
             }
@@ -320,16 +340,58 @@ private fun MetaText(text: String) {
     )
 }
 
+/**
+ * Résumé limité à [maxLines] lignes. S'il est plus long, il devient sélectionnable (▲ depuis
+ * les boutons) : ▲▼ font alors défiler le texte complet ; arrivé en bas, ▼ redescend aux boutons.
+ */
 @Composable
-private fun Plot(plot: String?, pending: Boolean, maxLines: Int = 8) {
-    Text(
-        plot ?: stringResource(if (pending) R.string.loading_details else R.string.details_no_plot),
-        style = MaterialTheme.typography.bodyLarge,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        color = if (plot == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 16.dp).fillMaxWidth(0.95f),
-    )
+private fun Plot(plot: String?, pending: Boolean, maxLines: Int = 6, exitDown: FocusRequester? = null) {
+    val text = plot ?: stringResource(if (pending) R.string.loading_details else R.string.details_no_plot)
+    val style = MaterialTheme.typography.bodyLarge
+    val density = LocalDensity.current
+    val maxHeight = with(density) { (style.lineHeight * maxLines).toDp() }
+    val step = with(density) { (style.lineHeight * 3).toPx() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var focused by remember { mutableStateOf(false) }
+    val overflow = scroll.maxValue > 0
+
+    Column(Modifier.padding(top = 16.dp).fillMaxWidth(0.95f)) {
+        Box(
+            Modifier
+                .border(2.dp, if (focused) Sand.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { event ->
+                    if (!focused || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key.nativeKeyCode) {
+                        android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
+                            if (scroll.value < scroll.maxValue) { scope.launch { scroll.animateScrollBy(step) }; true }
+                            // Fin du résumé : retour au bouton principal (Lecture / Reprendre).
+                            else exitDown?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
+                        android.view.KeyEvent.KEYCODE_DPAD_UP ->
+                            if (scroll.value > 0) { scope.launch { scroll.animateScrollBy(-step) }; true } else false
+                        else -> false
+                    }
+                }
+                .focusable(enabled = overflow)
+                .heightIn(max = maxHeight)
+                .verticalScroll(scroll, enabled = false),
+        ) {
+            Text(
+                text,
+                style = style,
+                color = if (plot == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        if (overflow) {
+            Text(
+                stringResource(if (focused) R.string.plot_scroll_hint else R.string.plot_more_hint).uppercase(),
+                style = Overline,
+                modifier = Modifier.padding(start = 10.dp, top = 6.dp),
+            )
+        }
+    }
 }
 
 @Composable

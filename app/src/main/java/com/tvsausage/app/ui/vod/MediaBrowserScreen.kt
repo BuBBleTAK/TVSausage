@@ -1,5 +1,12 @@
 package com.tvsausage.app.ui.vod
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import com.tvsausage.app.ui.components.showFavoriteToast
 import com.tvsausage.app.ui.components.SectionHeader
@@ -268,7 +275,7 @@ private fun CreditLine(label: String, value: String) {
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PosterGrid(
     items: List<PosterItem>,
@@ -284,11 +291,55 @@ private fun PosterGrid(
 ) {
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
-    val columns by remember {
+    // Plus grande valeur vue : quand seule la dernière rangée (incomplète) est affichée, le
+    // nombre de colonnes visibles serait trop petit.
+    val visibleColumns by remember {
         derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1 }
     }
+    var columns by remember(groupKey) { mutableIntStateOf(1) }
+    if (visibleColumns > columns) columns = visibleColumns
     val restoreIndex = remember(groupKey) { items.indexOfFirst { it.id == restoreId } }
     val restoreFocus = remember { FocusRequester() }
+    // ▲▼ gérés ici : la recherche de focus automatique de la grille, quand la rangée visée
+    // n'est pas encore affichée, sélectionne son premier élément au lieu de celui du dessous.
+    val itemFocus = remember(groupKey) { mutableMapOf<Int, FocusRequester>() }
+    val scope = rememberCoroutineScope()
+
+    // Un seul déplacement en attente à la fois : les appuis répétés pendant qu'une rangée
+    // s'affiche sont ignorés (sinon ils s'empilent).
+    var moving by remember { mutableStateOf(false) }
+
+    /**
+     * Défilement rangée par rangée : la rangée de l'affiche sélectionnée vient s'aligner en haut
+     * de la zone des affiches (entière, titres compris, sans morceau de la rangée du dessus).
+     * Remplace le défilement « pivot » qu'Android TV applique par défaut, qui laissait la rangée
+     * du dessus à moitié visible et ramenait la grille en arrière.
+     */
+    val topPadding = with(LocalDensity.current) { 6.dp.toPx() }
+    val rowAlignedSpec = remember(topPadding) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                offset - topPadding
+        }
+    }
+
+    /** Sélectionne l'affiche [target] ; si sa rangée n'est pas encore composée, on l'affiche d'abord. */
+    fun focusItem(target: Int) {
+        itemFocus[target]?.let { if (runCatching { it.requestFocus() }.isSuccess) return }
+        if (moving) return
+        moving = true
+        scope.launch {
+            try {
+                gridState.scrollToItem(target - target % columns)
+                repeat(3) {
+                    withFrameNanos { }
+                    itemFocus[target]?.let { it.requestFocus(); return@launch }
+                }
+            } finally {
+                moving = false
+            }
+        }
+    }
 
     LaunchedEffect(groupKey) {
         if (restoreIndex >= 0 && shouldRestoreFocus()) {
@@ -299,34 +350,54 @@ private fun PosterGrid(
         }
     }
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = GridCells.Adaptive(minSize = 112.dp),
-        contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .onFocusChanged { groupsState.contentFocused = it.hasFocus }
-            .focusRestorer(),
-    ) {
-        itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-            PosterCard(
-                item = item,
-                onClick = { onOpen(item.id) },
-                onLongClick = { onLongPress(item.id) },
-                modifier = (if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
-                    .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
-                    .leftOpensGroups(groupsState, enabled = index % columns == 0)
-                    .onPreviewKeyEvent { event ->
-                        if (index < columns && event.type == KeyEventType.KeyDown &&
-                            event.key.nativeKeyCode == android.view.KeyEvent.KEYCODE_DPAD_UP
-                        ) {
-                            runCatching { searchFocus.requestFocus() }.isSuccess
-                        } else false
-                    }
-                    .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
-            )
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rowAlignedSpec) {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = 112.dp),
+            contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .onFocusChanged { groupsState.contentFocused = it.hasFocus }
+                .focusRestorer(),
+        ) {
+            itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                val requester = remember { FocusRequester() }
+                DisposableEffect(index, requester) {
+                    itemFocus[index] = requester
+                    onDispose { if (itemFocus[index] === requester) itemFocus.remove(index) }
+                }
+                PosterCard(
+                    item = item,
+                    onClick = { onOpen(item.id) },
+                    onLongClick = { onLongPress(item.id) },
+                    modifier = Modifier.focusRequester(requester)
+                        .then(if (index == restoreIndex) Modifier.focusRequester(restoreFocus) else Modifier)
+                        .then(if (index == 0) Modifier.focusRequester(firstItemFocus) else Modifier)
+                        .leftOpensGroups(groupsState, enabled = index % columns == 0)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val code = event.key.nativeKeyCode
+                            val vertical = code == android.view.KeyEvent.KEYCODE_DPAD_UP ||
+                                code == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                            if (vertical && moving) return@onPreviewKeyEvent true
+                            when (code) {
+                                android.view.KeyEvent.KEYCODE_DPAD_UP ->
+                                    if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
+                                    else { focusItem(index - columns); true }
+                                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                                    val lastRow = (items.size - 1) / columns
+                                    if (index / columns >= lastRow) true // dernière rangée : on reste
+                                    else { focusItem((index + columns).coerceAtMost(items.size - 1)); true }
+                                }
+                                else -> false
+                            }
+                        }
+                        .onFocusChanged { if (it.hasFocus) onFocused(item.id) },
+                )
+            }
         }
     }
 }

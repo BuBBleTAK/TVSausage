@@ -1,10 +1,15 @@
 package com.tvsausage.app.ui.components
 
+import com.tvsausage.app.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -114,4 +119,40 @@ fun SunsetTitle(text: String, style: TextStyle, modifier: Modifier = Modifier, m
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
+}
+
+/**
+ * Nombre de résultats d'une recherche, en pilule : le nombre en grand (Anton, dégradé
+ * coucher de soleil) suivi de « RÉSULTATS » en surtitre doré ; « AUCUN RÉSULTAT » sinon.
+ */
+@Composable
+fun ResultCountBadge(count: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(com.tvsausage.app.ui.theme.GlassInk, CircleShape)
+            .border(1.5.dp, if (count > 0) SunsetPink.copy(alpha = 0.6f) else Sand.copy(alpha = 0.2f), CircleShape)
+            .padding(start = 18.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (count > 0) {
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.headlineSmall.copy(brush = SunsetVertical),
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(if (count == 1) R.string.search_result_one else R.string.search_result_other).uppercase(),
+                style = Overline,
+                maxLines = 1,
+            )
+        } else {
+            Text(
+                stringResource(R.string.search_no_results).uppercase(),
+                style = Overline.copy(color = TextMuted),
+                maxLines = 1,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
+    }
 }
