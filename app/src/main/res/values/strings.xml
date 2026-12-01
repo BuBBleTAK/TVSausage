@@ -116,8 +116,9 @@
     <string name="player_close">Close</string>
     <string name="player_rotate">Portrait / landscape</string>
     <string name="settings_display">Display</string>
-    <string name="settings_channels_compact">Channel list: compact (name and current programme)</string>
-    <string name="settings_channels_guide">Channel list: guide (programme timeline)</string>
+    <string name="settings_channel_list">Channel list</string>
+    <string name="settings_channels_compact">Compact</string>
+    <string name="settings_channels_guide">Grid</string>
     <string name="settings_hidden_categories">Hidden categories</string>
     <string name="categories_hint">Press a category to hide it or show it again. Hidden categories also disappear from “All” and from search.</string>
     <string name="category_hidden">Hidden</string>

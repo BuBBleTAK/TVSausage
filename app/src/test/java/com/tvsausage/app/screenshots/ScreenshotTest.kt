@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
@@ -315,6 +317,27 @@ class ScreenshotTest {
             app.container.playlists.hiddenGroups(playlistId, com.tvsausage.app.data.db.GroupKind.LIVE).first()
         }
         assertEquals(setOf("Sport"), hidden)
+    }
+
+    /** Réglages : l'interrupteur compacte / grille se pilote à la télécommande. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun channelListToggleWithRemote() {
+        val repo = app.container.playlists
+        repo.setGuideMode(false)
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.settings.SettingsScreen(onAddPlaylist = {}) } }
+        settle()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Grid"))
+        settle(300)
+        compose.onNode(hasText("Grid") and SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus)).requestFocus()
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(300)
+        assertEquals(true, repo.guideMode.value)
+        capture("11-reglages-liste-grille")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(300)
+        assertEquals(false, repo.guideMode.value)
     }
 
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */

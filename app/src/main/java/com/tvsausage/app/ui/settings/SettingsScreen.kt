@@ -5,6 +5,22 @@ import com.tvsausage.app.ui.components.SecondaryButton
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import com.tvsausage.app.ui.theme.Asphalt
+import com.tvsausage.app.ui.theme.NightInk
+import com.tvsausage.app.ui.theme.Sand
+import com.tvsausage.app.ui.theme.SunsetBrush
+import com.tvsausage.app.ui.theme.SunsetPink
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -153,17 +169,57 @@ private fun PlaylistCard(
 private fun ChannelListOptions() {
     val repo = LocalContext.current.appContainer.playlists
     val guide by repo.guideMode.collectAsStateWithLifecycle()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        listOf(
-            false to stringResource(R.string.settings_channels_compact),
-            true to stringResource(R.string.settings_channels_guide),
-        ).forEach { (value, label) ->
-            ListItem(
-                selected = guide == value,
-                onClick = { repo.setGuideMode(value) },
-                scale = ListItemDefaults.scale(focusedScale = 1f),
-                headlineContent = { Text(label) },
-                modifier = Modifier.width(420.dp).touchClick { repo.setGuideMode(value) },
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(stringResource(R.string.settings_channel_list), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(16.dp))
+        SegmentedToggle(
+            options = listOf(stringResource(R.string.settings_channels_compact), stringResource(R.string.settings_channels_guide)),
+            selected = if (guide) 1 else 0,
+            onSelect = { repo.setGuideMode(it == 1) },
+        )
+    }
+}
+
+/**
+ * Petit interrupteur à deux positions : OK bascule, ◀ ▶ choisissent, et au doigt on touche
+ * directement l'option voulue.
+ */
+@Composable
+private fun SegmentedToggle(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val target = when (e.key) {
+                    Key.DirectionLeft -> selected - 1
+                    Key.DirectionRight -> selected + 1
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> (selected + 1) % options.size
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (target !in options.indices || target == selected) return@onPreviewKeyEvent false
+                onSelect(target)
+                true
+            }
+            .focusable()
+            .semantics(mergeDescendants = true) {}
+            .clip(CircleShape)
+            .background(Asphalt.copy(alpha = 0.85f))
+            .border(1.5.dp, if (focused) SunsetPink else Sand.copy(alpha = 0.25f), CircleShape)
+            .padding(3.dp),
+    ) {
+        options.forEachIndexed { index, label ->
+            val active = index == selected
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) NightInk else Sand.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .then(if (active) Modifier.background(SunsetBrush) else Modifier)
+                    .touchClick { onSelect(index) }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
     }

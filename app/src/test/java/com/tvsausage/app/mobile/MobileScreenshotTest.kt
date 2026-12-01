@@ -9,7 +9,9 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -241,6 +243,24 @@ class MobileScreenshotTest {
         settle(2500)
         compose.onAllNodes(hasText("Lupin")).onFirst().assertIsDisplayed()
         capture("m3-series")
+    }
+
+    /** Réglages au doigt : on touche directement « Grid » puis « Compact ». */
+    @Test
+    fun channelListToggleWithTouch() {
+        val repo = app.container.playlists
+        repo.setGuideMode(false)
+        home(3)
+        settle()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Grid"))
+        settle(300)
+        compose.onNode(hasText("Grid"), useUnmergedTree = true).performClick()
+        settle(300)
+        assertEquals(true, repo.guideMode.value)
+        capture("m15-reglages-liste-grille")
+        compose.onNode(hasText("Compact"), useUnmergedTree = true).performClick()
+        settle(300)
+        assertEquals(false, repo.guideMode.value)
     }
 
     @Test
