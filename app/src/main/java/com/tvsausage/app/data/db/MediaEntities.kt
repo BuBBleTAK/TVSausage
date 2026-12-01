@@ -158,3 +158,19 @@ data class MediaFavoriteEntity(
     val itemKey: String,
     val addedAt: Long,
 )
+
+/** Section d'une catégorie masquée : TV ([LIVE]), films ([MediaKind.VOD]) ou séries ([MediaKind.SERIES]). */
+object GroupKind {
+    const val LIVE = "LIVE"
+}
+
+/**
+ * Catégorie masquée par l'utilisateur, rattachée à son nom (stable d'une actualisation à
+ * l'autre). Son contenu disparaît aussi de « Tout », des ajouts récents et de la recherche.
+ */
+@Entity(tableName = "hidden_groups", primaryKeys = ["playlistId", "kind", "name"])
+data class HiddenGroupEntity(
+    val playlistId: Long,
+    val kind: String,
+    val name: String,
+)

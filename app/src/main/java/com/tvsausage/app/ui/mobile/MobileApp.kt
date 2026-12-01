@@ -16,6 +16,7 @@ import androidx.navigation.navArgument
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.Routes
 import com.tvsausage.app.ui.playlist.AddPlaylistScreen
+import com.tvsausage.app.ui.settings.CategoriesScreen
 
 /** Navigation de la version mobile : mêmes routes que la TV, écrans tactiles. */
 @Composable
@@ -24,8 +25,8 @@ fun MobileApp() {
     NavHost(navController = nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize()) {
         composable(Routes.HOME) {
             MobileHome(
-                onPlay = { playlistId, channelId, group -> nav.navigate(Routes.player(playlistId, channelId, group)) },
                 onAddPlaylist = { nav.navigate(Routes.ADD_PLAYLIST) },
+                onCategories = { nav.navigate(Routes.CATEGORIES) },
                 onOpenMovie = { nav.navigate(Routes.movie(it)) },
                 onOpenSeries = { nav.navigate(Routes.series(it)) },
                 onSearch = { kind -> nav.navigate(Routes.search(kind)) },
@@ -73,26 +74,15 @@ fun MobileApp() {
                 onExit = { nav.popBackStack() },
             )
         }
+        composable(Routes.CATEGORIES) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                CategoriesScreen(horizontalPadding = 16.dp, initialFocus = false)
+            }
+        }
         composable(Routes.ADD_PLAYLIST) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 AddPlaylistScreen(onDone = { nav.popBackStack() }, horizontalPadding = 20.dp)
             }
-        }
-        composable(
-            Routes.PLAYER,
-            arguments = listOf(
-                navArgument("playlistId") { type = NavType.LongType },
-                navArgument("channelId") { type = NavType.LongType },
-                navArgument("group") { type = NavType.StringType; defaultValue = "" },
-            ),
-        ) { entry ->
-            val args = entry.arguments!!
-            MobileLivePlayer(
-                playlistId = args.getLong("playlistId"),
-                channelId = args.getLong("channelId"),
-                group = args.getString("group").orEmpty(),
-                onExit = { nav.popBackStack() },
-            )
         }
     }
 }

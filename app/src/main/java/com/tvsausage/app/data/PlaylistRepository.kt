@@ -1,5 +1,7 @@
 package com.tvsausage.app.data
 
+import kotlinx.coroutines.flow.map
+import com.tvsausage.app.data.db.HiddenGroupEntity
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
@@ -52,6 +54,7 @@ class PlaylistRepository(
 ) {
     private val playlistDao = db.playlistDao()
     private val channelDao = db.channelDao()
+    private val hiddenGroupDao = db.hiddenGroupDao()
     private val refreshDao = db.refreshDao()
     private val mediaDao = db.mediaRefreshDao()
 
@@ -92,6 +95,29 @@ class PlaylistRepository(
     }
 
     fun groups(playlistId: Long): Flow<List<GroupEntity>> = channelDao.observeGroups(playlistId)
+
+    // --- Catégories masquées (TV, films, séries) -------------------------------------------
+
+    /** Noms des catégories masquées de [kind] ([GroupKind.LIVE], [MediaKind.VOD] ou [MediaKind.SERIES]). */
+    fun hiddenGroups(playlistId: Long, kind: String): Flow<Set<String>> =
+        hiddenGroupDao.observe(playlistId, kind).map { it.toSet() }
+
+    suspend fun setGroupHidden(playlistId: Long, kind: String, name: String, hidden: Boolean) {
+        if (hidden) hiddenGroupDao.add(HiddenGroupEntity(playlistId, kind, name))
+        else hiddenGroupDao.remove(playlistId, kind, name)
+    }
+
+    // --- Affichage de la liste des chaînes -------------------------------------------------
+
+    private val _guideMode = MutableStateFlow(prefs.getBoolean(KEY_GUIDE_MODE, false))
+
+    /** Vrai : chaque chaîne affiche une frise de ses programmes (en cours et suivants). */
+    val guideMode: StateFlow<Boolean> = _guideMode.asStateFlow()
+
+    fun setGuideMode(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_GUIDE_MODE, enabled) }
+        _guideMode.value = enabled
+    }
 
     fun favoriteCount(playlistId: Long): Flow<Int> = channelDao.observeFavoriteCount(playlistId)
 
@@ -142,6 +168,7 @@ class PlaylistRepository(
 
     suspend fun delete(id: Long) {
         channelDao.deleteFavorites(id)
+        hiddenGroupDao.deleteAll(id)
         db.mediaFavoriteDao().deleteAll(id)
         playlistDao.delete(id)
         if (_activePlaylistId.value == id) {
@@ -446,6 +473,7 @@ class PlaylistRepository(
         private const val KEY_ACTIVE = "active_playlist"
         private const val KEY_LAST_GROUP = "last_group"
         private const val KEY_LAST_SECTION = "last_section"
+        private const val KEY_GUIDE_MODE = "guide_mode"
         private const val BATCH_SIZE = 1000
         const val DEMO_NAME = "iptv-org France"
         const val DEMO_URL = "https://iptv-org.github.io/iptv/countries/fr.m3u"

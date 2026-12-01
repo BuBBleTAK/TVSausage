@@ -11,7 +11,11 @@ interface VodDao {
     @Query("SELECT * FROM media_groups WHERE playlistId = :playlistId AND kind = 'VOD' ORDER BY sortIndex")
     fun observeGroups(playlistId: Long): Flow<List<MediaGroupEntity>>
 
-    @Query("SELECT id, name, poster AS image, rating, year FROM vod WHERE playlistId = :playlistId ORDER BY sortIndex")
+    @Query(
+        "SELECT id, name, poster AS image, rating, year FROM vod WHERE playlistId = :playlistId " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'VOD') " +
+            "ORDER BY sortIndex",
+    )
     fun observeAll(playlistId: Long): Flow<List<PosterItem>>
 
     @Query(
@@ -22,7 +26,9 @@ interface VodDao {
 
     @Query(
         "SELECT id, name, poster AS image, rating, year FROM vod " +
-            "WHERE playlistId = :playlistId AND addedAt IS NOT NULL ORDER BY addedAt DESC LIMIT 200",
+            "WHERE playlistId = :playlistId AND addedAt IS NOT NULL " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'VOD') " +
+            "ORDER BY addedAt DESC LIMIT 200",
     )
     fun observeRecent(playlistId: Long): Flow<List<PosterItem>>
 
@@ -36,7 +42,9 @@ interface VodDao {
     /** Recherche par titre (insensible à la casse pour les lettres sans accent). */
     @Query(
         "SELECT id, name, poster AS image, rating, year FROM vod " +
-            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' ORDER BY name LIMIT 300",
+            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'VOD') " +
+            "ORDER BY name LIMIT 300",
     )
     suspend fun search(playlistId: Long, query: String): List<PosterItem>
 
@@ -62,7 +70,11 @@ interface SeriesDao {
     @Query("SELECT * FROM media_groups WHERE playlistId = :playlistId AND kind = 'SERIES' ORDER BY sortIndex")
     fun observeGroups(playlistId: Long): Flow<List<MediaGroupEntity>>
 
-    @Query("SELECT id, name, cover AS image, rating, year FROM series WHERE playlistId = :playlistId ORDER BY sortIndex")
+    @Query(
+        "SELECT id, name, cover AS image, rating, year FROM series WHERE playlistId = :playlistId " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'SERIES') " +
+            "ORDER BY sortIndex",
+    )
     fun observeAll(playlistId: Long): Flow<List<PosterItem>>
 
     @Query(
@@ -73,7 +85,9 @@ interface SeriesDao {
 
     @Query(
         "SELECT id, name, cover AS image, rating, year FROM series " +
-            "WHERE playlistId = :playlistId AND lastModified IS NOT NULL ORDER BY lastModified DESC LIMIT 200",
+            "WHERE playlistId = :playlistId AND lastModified IS NOT NULL " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'SERIES') " +
+            "ORDER BY lastModified DESC LIMIT 200",
     )
     fun observeRecent(playlistId: Long): Flow<List<PosterItem>>
 
@@ -87,7 +101,9 @@ interface SeriesDao {
 
     @Query(
         "SELECT id, name, cover AS image, rating, year FROM series " +
-            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' ORDER BY name LIMIT 300",
+            "WHERE playlistId = :playlistId AND name LIKE '%' || :query || '%' " +
+            "AND groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'SERIES') " +
+            "ORDER BY name LIMIT 300",
     )
     suspend fun search(playlistId: Long, query: String): List<PosterItem>
 
@@ -126,6 +142,13 @@ interface EpgDao {
             "AND stop > :from ORDER BY start LIMIT :limit",
     )
     fun observeUpcoming(playlistId: Long, channelKey: String, from: Long, limit: Int): Flow<List<ProgrammeEntity>>
+
+    /** Programmes de toutes les chaînes qui chevauchent [from, to[ : pour l'affichage « guide ». */
+    @Query(
+        "SELECT * FROM programmes WHERE playlistId = :playlistId AND stop > :from AND start < :to " +
+            "ORDER BY channelKey, start",
+    )
+    fun observeWindow(playlistId: Long, from: Long, to: Long): Flow<List<ProgrammeEntity>>
 
     /** Programme en cours de toutes les chaînes : pour afficher le titre dans la liste. */
     @Query("SELECT * FROM programmes WHERE playlistId = :playlistId AND start <= :now AND stop > :now")
@@ -233,5 +256,21 @@ interface MediaFavoriteDao {
     fun observeSeriesFavorites(playlistId: Long): Flow<List<PosterItem>>
 
     @Query("DELETE FROM media_favorites WHERE playlistId = :playlistId")
+    suspend fun deleteAll(playlistId: Long)
+}
+
+/** Catégories masquées. */
+@Dao
+interface HiddenGroupDao {
+    @Query("SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = :kind")
+    fun observe(playlistId: Long, kind: String): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun add(group: HiddenGroupEntity)
+
+    @Query("DELETE FROM hidden_groups WHERE playlistId = :playlistId AND kind = :kind AND name = :name")
+    suspend fun remove(playlistId: Long, kind: String, name: String)
+
+    @Query("DELETE FROM hidden_groups WHERE playlistId = :playlistId")
     suspend fun deleteAll(playlistId: Long)
 }

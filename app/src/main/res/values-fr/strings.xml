@@ -112,4 +112,13 @@
     <string name="search_result_other">résultats</string>
     <string name="plot_more_hint">▲ Lire tout le résumé</string>
     <string name="plot_scroll_hint">▲▼ Faire défiler · ▼ à la fin : boutons</string>
+    <string name="player_close">Fermer</string>
+    <string name="player_rotate">Portrait / paysage</string>
+    <string name="settings_display">Affichage</string>
+    <string name="settings_channel_list">Liste des chaînes</string>
+    <string name="settings_channels_compact">Compacte</string>
+    <string name="settings_channels_guide">Grille</string>
+    <string name="settings_hidden_categories">Catégories masquées</string>
+    <string name="categories_hint">Appuie sur une catégorie pour la masquer ou la réafficher. Une catégorie masquée disparaît aussi de « Tout » et de la recherche.</string>
+    <string name="category_hidden">Masquée</string>
 </resources>

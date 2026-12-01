@@ -50,6 +50,16 @@ class EpgRepository(
     fun upcoming(playlistId: Long, channelKey: String, limit: Int = 4): Flow<List<ProgrammeEntity>> =
         minuteTicker().flatMapLatest { now -> epgDao.observeUpcoming(playlistId, channelKey, now, limit) }
 
+    /**
+     * Programmes de chaque chaîne (clé EPG → programmes) entre maintenant − [beforeMs] et
+     * maintenant + [afterMs], mis à jour chaque minute : frise de l'affichage « guide ».
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun window(playlistId: Long, beforeMs: Long, afterMs: Long): Flow<Map<String, List<ProgrammeEntity>>> =
+        minuteTicker().flatMapLatest { now ->
+            epgDao.observeWindow(playlistId, now - beforeMs, now + afterMs).map { list -> list.groupBy { it.channelKey } }
+        }
+
     /** Programme en cours de chaque chaîne (clé EPG → programme). */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun nowPlaying(playlistId: Long): Flow<Map<String, ProgrammeEntity>> =

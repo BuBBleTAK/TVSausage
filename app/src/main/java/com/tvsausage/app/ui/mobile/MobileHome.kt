@@ -1,5 +1,13 @@
 package com.tvsausage.app.ui.mobile
 
+import com.tvsausage.app.ui.components.rememberGuideWindow
+import com.tvsausage.app.ui.components.GuideWindow
+import com.tvsausage.app.ui.components.GuideTimeHeader
+import com.tvsausage.app.ui.components.GuideTimeline
+import com.tvsausage.app.ui.player.PlayerViewModel
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
+import android.app.Application
 import com.tvsausage.app.ui.components.showFavoriteToast
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -97,8 +105,8 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
  */
 @Composable
 fun MobileHome(
-    onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
+    onCategories: () -> Unit = {},
     onOpenMovie: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onSearch: (kind: String) -> Unit,
@@ -111,10 +119,58 @@ fun MobileHome(
     var tabIndex by rememberSaveable { mutableIntStateOf((initialTab ?: container.playlists.lastSection).coerceIn(0, Tab.entries.size - 1)) }
     val tab = Tab.entries[tabIndex]
 
+    // --- Chaîne regardée : aperçu en haut en portrait, plein écran en paysage.
+    val app = LocalContext.current.applicationContext as Application
+    val playlistId by liveVm.playlistId.collectAsStateWithLifecycle()
+    var watchGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var watchChannel by rememberSaveable { mutableLongStateOf(-1L) }
+    var watchToken by remember { mutableIntStateOf(0) }
+    val watchVm: PlayerViewModel? = watchGroup?.let { group ->
+        viewModel(key = "mobile-live-$playlistId-$group") { PlayerViewModel(app, playlistId, group, watchChannel) }
+    }
+    val watching = watchVm != null && tab == Tab.LIVE
+    val orientation = rememberPlayerOrientation()
+    val landscape = isLandscape()
+
+    fun watch(channelId: Long, group: String) {
+        watchChannel = channelId
+        watchGroup = group
+        watchToken++
+    }
+    fun stopWatching() {
+        liveVm.controller.stop()
+        watchGroup = null
+        orientation.release()
+    }
+    // Chaîne choisie dans un groupe déjà ouvert : le lecteur existe déjà, on change de chaîne.
+    LaunchedEffect(watchToken) { if (watchToken > 0) watchVm?.playChannel(watchChannel) }
+
+    if (watching) {
+        PlaybackWindow(immersive = landscape)
+        PauseWhenStopped(onStop = { liveVm.controller.pause() }, onRestart = { liveVm.controller.resume() })
+        DisposableEffect(Unit) {
+            // Image figée (décodeur matériel) : bascule automatique sur le décodeur logiciel.
+            liveVm.controller.stallWatchdog = true
+            onDispose { liveVm.controller.stallWatchdog = false }
+        }
+    }
+    if (watching && landscape && watchVm != null) {
+        // Paysage : plein écran ; Retour ou le bouton repassent en portrait (aperçu).
+        MobileLiveFullscreen(
+            vm = watchVm,
+            onToggleOrientation = { orientation.force(false) },
+            onExit = { orientation.force(false) },
+        )
+        return
+    }
+    // Portrait : Retour ferme d'abord l'aperçu.
+    BackHandler(enabled = watching) { stopWatching() }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            MobileTopBar(
+            // Pendant l'aperçu, la vidéo prend le haut de l'écran.
+            if (!watching) MobileTopBar(
                 vm = liveVm,
                 onSearch = when (tab) {
                     Tab.MOVIES -> ({ onSearch(MediaKind.VOD) })
@@ -129,6 +185,7 @@ fun MobileHome(
                     NavigationBarItem(
                         selected = t == tab,
                         onClick = {
+                            if (t != Tab.LIVE && watchGroup != null) stopWatching()
                             tabIndex = t.ordinal
                             container.playlists.lastSection = t.ordinal
                         },
@@ -148,11 +205,24 @@ fun MobileHome(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.LIVE -> MobileLiveTab(liveVm, onPlay, onAddPlaylist)
+                Tab.LIVE -> MobileLiveTab(
+                    vm = liveVm,
+                    onPlay = { _, channelId, group -> watch(channelId, group) },
+                    onAddPlaylist = onAddPlaylist,
+                    preview = if (watching && watchVm != null) {
+                        {
+                            MobileLivePreview(
+                                vm = watchVm,
+                                onToggleOrientation = { orientation.force(true) },
+                                onClose = ::stopWatching,
+                            )
+                        }
+                    } else null,
+                )
                 Tab.MOVIES -> MobileMediaTab(moviesVm, onOpenMovie)
                 Tab.SERIES -> MobileMediaTab(seriesVm, onOpenSeries)
                 Tab.SETTINGS -> Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    SettingsScreen(onAddPlaylist = onAddPlaylist)
+                    SettingsScreen(onAddPlaylist = onAddPlaylist, onManageCategories = onCategories)
                 }
             }
         }
@@ -233,6 +303,7 @@ private fun MobileLiveTab(
     vm: LiveViewModel,
     onPlay: (playlistId: Long, channelId: Long, group: String) -> Unit,
     onAddPlaylist: () -> Unit,
+    preview: (@Composable () -> Unit)? = null,
 ) {
     val playlistId by vm.playlistId.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
@@ -240,8 +311,10 @@ private fun MobileLiveTab(
     val channels by vm.channels.collectAsStateWithLifecycle()
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // Pas d'aperçu sur téléphone : au retour du lecteur, la lecture s'arrête.
-    LaunchedEffect(Unit) { vm.stopPreview() }
+    val playing by vm.controller.channel.collectAsStateWithLifecycle()
+    val guideOn by vm.guideMode.collectAsStateWithLifecycle()
+    val guideData by vm.guide.collectAsStateWithLifecycle()
+    val guideWindow = rememberGuideWindow(MOBILE_GUIDE_SPAN_MS)
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         MobileWelcome(vm, onAddPlaylist)
@@ -261,6 +334,8 @@ private fun MobileLiveTab(
     }
 
     Column(Modifier.fillMaxSize()) {
+        // Chaîne en cours en haut ; la liste en dessous reste utilisable pour changer de chaîne.
+        preview?.invoke()
         GroupChips(entries, selectedGroup, vm::selectGroup, Modifier.padding(vertical = 8.dp))
         val list = channels
         when {
@@ -271,6 +346,7 @@ private fun MobileLiveTab(
             else -> {
                 val listState = rememberLazyListState()
                 LaunchedEffect(selectedGroup) { listState.scrollToItem(0) }
+                if (guideOn) MobileGuideHeader(guideWindow)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -288,6 +364,9 @@ private fun MobileLiveTab(
                                 vm.toggleFavorite(channel)
                                 showFavoriteToast(context, !channel.favorite)
                             },
+                            highlighted = preview != null && playing?.id == channel.id,
+                            guide = if (guideOn) vm.channelKey(channel)?.let { guideData[it] }.orEmpty() else null,
+                            guideWindow = guideWindow,
                         )
                     }
                 }
@@ -306,7 +385,13 @@ fun MobileChannelRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    guide: List<ProgrammeEntity>? = null,
+    guideWindow: GuideWindow? = null,
 ) {
+    if (guide != null && guideWindow != null) {
+        MobileGuideRow(channel, guide, guideWindow, onClick, onLongClick, modifier, highlighted)
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -446,3 +531,56 @@ private fun MobileMediaTab(vm: MediaViewModel, onOpen: (Long) -> Unit) {
         }
     }
 }
+
+private val MOBILE_GUIDE_NAME_WIDTH = 96.dp
+
+/** Ligne du mode « guide » : logo, nom sur deux lignes (colonne réduite), frise des programmes. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MobileGuideRow(
+    channel: ChannelItem,
+    programmes: List<ProgrammeEntity>,
+    window: GuideWindow,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier,
+    highlighted: Boolean,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChannelLogo(channel.logo, channel.name, size = 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            channel.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (highlighted) SunsetPink else Sand,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(MOBILE_GUIDE_NAME_WIDTH),
+        )
+        Spacer(Modifier.width(10.dp))
+        GuideTimeline(
+            programmes = programmes,
+            window = window,
+            emptyText = stringResource(R.string.epg_none),
+            modifier = Modifier.weight(1f).height(40.dp),
+        )
+    }
+}
+
+/** Graduations au-dessus de la liste, alignées sur la frise des lignes. */
+@Composable
+private fun MobileGuideHeader(window: GuideWindow) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.width(32.dp + 10.dp + MOBILE_GUIDE_NAME_WIDTH + 10.dp))
+        GuideTimeHeader(window, Modifier.weight(1f).height(16.dp), labelWidth = 40.dp)
+    }
+}
+
+/** Durée couverte par la frise sur téléphone (2 h 30, dont la demi-heure précédente). */
+private const val MOBILE_GUIDE_SPAN_MS = 5 * 30 * 60_000L

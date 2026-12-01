@@ -113,4 +113,13 @@
     <string name="search_result_other">results</string>
     <string name="plot_more_hint">▲ Read the full summary</string>
     <string name="plot_scroll_hint">▲▼ Scroll · ▼ at the end: buttons</string>
+    <string name="player_close">Close</string>
+    <string name="player_rotate">Portrait / landscape</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_channel_list">Channel list</string>
+    <string name="settings_channels_compact">Compact</string>
+    <string name="settings_channels_guide">Grid</string>
+    <string name="settings_hidden_categories">Hidden categories</string>
+    <string name="categories_hint">Press a category to hide it or show it again. Hidden categories also disappear from “All” and from search.</string>
+    <string name="category_hidden">Hidden</string>
 </resources>

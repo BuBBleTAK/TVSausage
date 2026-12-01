@@ -8,7 +8,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -21,7 +24,6 @@ import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.integration.FakeServer
 import com.tvsausage.app.ui.mobile.MobileHome
-import com.tvsausage.app.ui.mobile.MobileLivePlayer
 import com.tvsausage.app.ui.mobile.MobileMovieDetails
 import com.tvsausage.app.ui.mobile.MobileSearch
 import com.tvsausage.app.ui.mobile.MobileSeriesDetails
@@ -98,11 +100,11 @@ class MobileScreenshotTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun home(tab: Int, onPlay: (Long, Long, String) -> Unit = { _, _, _ -> }, onOpenMovie: (Long) -> Unit = {}) {
+    private fun home(tab: Int, onOpenMovie: (Long) -> Unit = {}) {
         compose.setContent {
             MobileTheme {
                 MobileHome(
-                    onPlay = onPlay, onAddPlaylist = {}, onOpenMovie = onOpenMovie, onOpenSeries = {},
+                    onAddPlaylist = {}, onOpenMovie = onOpenMovie, onOpenSeries = {},
                     onSearch = {}, initialTab = tab,
                 )
             }
@@ -146,14 +148,68 @@ class MobileScreenshotTest {
     /** Onglet TV : puces de groupes, chaînes avec programme en cours ; un appui lance la chaîne. */
     @Test
     fun liveTabPlaysTappedChannel() {
-        var played: Pair<Long, Long>? = null
-        home(0, onPlay = { p, c, _ -> played = p to c })
+        home(0)
         settle()
         compose.onNode(hasText("Le 20h")).assertIsDisplayed()
         capture("m1-tv")
+        // Un appui : la chaîne passe en aperçu en haut, la liste reste en dessous.
         compose.onNode(hasText("France 2")).performClick()
-        settle(300)
-        assertEquals(playlistId to channelId("France 2"), played)
+        settle(1000)
+        val controller = app.container.liveController
+        assertEquals("France 2", controller.channel.value?.name)
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertExists()
+        capture("m1b-tv-apercu")
+        // Une autre chaîne de la liste : l'aperçu change de chaîne.
+        compose.onAllNodes(hasText("M6")).onFirst().performClick()
+        settle(1000)
+        assertEquals("M6", controller.channel.value?.name)
+        // Retour : l'aperçu se ferme.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle(800)
+        assertEquals(null, controller.channel.value)
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertDoesNotExist()
+    }
+
+    /** Ajoute un doublon décalé du programme en cours de TF1, comme dans certains guides réels. */
+    private fun insertOverlappingProgramme() = runBlocking {
+        val dao = app.container.database.epgDao()
+        val now = System.currentTimeMillis()
+        val current = dao.observeWindow(playlistId, now - 1, now + 1).first().first { it.title == "Le 20h" }
+        dao.insert(
+            listOf(
+                current.copy(id = 0, start = current.start + 10 * 60_000L, stop = current.stop + 10 * 60_000L, title = "Doublon chevauchant"),
+            ),
+        )
+    }
+
+    /** Mode « guide » sur téléphone : frise des programmes sous chaque chaîne. */
+    @Test
+    fun liveTabGuideMode() {
+        insertOverlappingProgramme()
+        app.container.playlists.setGuideMode(true)
+        home(0)
+        settle()
+        compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        // Un seul programme par créneau : le doublon qui chevauche « Le 20h » est écarté.
+        compose.onAllNodes(hasText("Doublon chevauchant")).assertCountEquals(0)
+        capture("m13-tv-mode-guide")
+        app.container.playlists.setGuideMode(false)
+    }
+
+    /** Catégories masquées au doigt. */
+    @Test
+    fun hideCategoryWithTouch() {
+        compose.setContent { MobileTheme { com.tvsausage.app.ui.settings.CategoriesScreen(horizontalPadding = 16.dp, initialFocus = false) } }
+        settle()
+        compose.onNode(hasText("Movies")).performClick()
+        settle(500)
+        compose.onAllNodes(hasText("Comédie")).onFirst().performClick()
+        settle(800)
+        val hidden = runBlocking {
+            app.container.playlists.hiddenGroups(playlistId, MediaKind.VOD).first()
+        }
+        assertEquals(setOf("Comédie"), hidden)
+        capture("m14-categories-masquees")
     }
 
     @Test
@@ -187,6 +243,24 @@ class MobileScreenshotTest {
         settle(2500)
         compose.onAllNodes(hasText("Lupin")).onFirst().assertIsDisplayed()
         capture("m3-series")
+    }
+
+    /** Réglages au doigt : on touche directement « Grid » puis « Compact ». */
+    @Test
+    fun channelListToggleWithTouch() {
+        val repo = app.container.playlists
+        repo.setGuideMode(false)
+        home(3)
+        settle()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Grid"))
+        settle(300)
+        compose.onNode(hasText("Grid"), useUnmergedTree = true).performClick()
+        settle(300)
+        assertEquals(true, repo.guideMode.value)
+        capture("m15-reglages-liste-grille")
+        compose.onNode(hasText("Compact"), useUnmergedTree = true).performClick()
+        settle(300)
+        assertEquals(false, repo.guideMode.value)
     }
 
     @Test
@@ -238,9 +312,10 @@ class MobileScreenshotTest {
     @Test
     @Config(qualifiers = "w997dp-h448dp-land-xxhdpi")
     fun livePlayer() {
-        compose.setContent {
-            MobileTheme { MobileLivePlayer(playlistId = playlistId, channelId = channelId("TF1"), group = GroupKey.ALL, onExit = {}) }
-        }
+        // Paysage : la chaîne choisie passe directement en plein écran.
+        home(0)
+        settle()
+        compose.onNode(hasText("TF1")).performClick()
         settle()
         compose.onNode(hasText("TF1")).assertIsDisplayed()
         capture("m8-lecteur-tv")
@@ -271,6 +346,7 @@ class MobileScreenshotTest {
         compose.setContent { MobileTheme { MobileVodPlayer(kind = MediaKind.VOD, id = id, episodeId = -1, startMs = 0, onExit = {}) } }
         settle()
         compose.onNode(hasContentDescription("Back")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Portrait / landscape")).assertIsDisplayed()
         capture("m10-lecteur-film")
     }
 }

@@ -1,5 +1,6 @@
 package com.tvsausage.app.ui.live
 
+import com.tvsausage.app.data.db.GroupKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tvsausage.app.AppContainer
@@ -76,7 +77,10 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     val groups: StateFlow<List<GroupRow>> = repo.activePlaylistId.flatMapLatest { id ->
         if (id == PlaylistRepository.NO_PLAYLIST) flowOf(emptyList())
-        else combine(repo.groups(id), repo.favoriteCount(id)) { groups: List<GroupEntity>, favs: Int ->
+        else combine(repo.groups(id), repo.favoriteCount(id), repo.hiddenGroups(id, GroupKind.LIVE)) {
+                all: List<GroupEntity>, favs: Int, hidden: Set<String> ->
+            // Catégories masquées : ni dans la liste, ni dans le total de « Toutes les chaînes ».
+            val groups = all.filter { it.name !in hidden }
             buildList {
                 add(GroupRow(GroupKey.ALL, null, groups.sumOf { it.channelCount }))
                 add(GroupRow(GroupKey.FAVORITES, null, favs))
@@ -131,6 +135,19 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     }
 
     fun channelKey(channel: ChannelItem): String? = epg.channelKey(channel)
+
+    /** Affichage « guide » : frise des programmes de chaque chaîne (réglage). */
+    val guideMode: StateFlow<Boolean> = repo.guideMode
+
+    /** Programmes de chaque chaîne autour de maintenant, seulement en affichage « guide ». */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val guide: StateFlow<Map<String, List<ProgrammeEntity>>> =
+        combine(repo.activePlaylistId, repo.guideMode) { id, on -> id to on }
+            .flatMapLatest { (id, on) ->
+                if (!on || id == PlaylistRepository.NO_PLAYLIST) flowOf(emptyMap())
+                else epg.window(id, beforeMs = GUIDE_BEFORE_MS, afterMs = GUIDE_AFTER_MS)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun selectGroup(key: String) {
         if (_selectedGroup.value == key) return
@@ -226,6 +243,9 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
     }
 
     companion object {
+        /** Fenêtre de la frise « guide » : un peu avant maintenant, et les heures qui suivent. */
+        const val GUIDE_BEFORE_MS = 60 * 60_000L
+        const val GUIDE_AFTER_MS = 4 * 3_600_000L
         private const val EPG_FETCH_DELAY_MS = 400L
     }
 }

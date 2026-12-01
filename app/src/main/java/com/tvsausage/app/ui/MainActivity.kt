@@ -37,6 +37,7 @@ import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.theme.Background
 import com.tvsausage.app.ui.vod.MovieDetailsScreen
 import com.tvsausage.app.ui.vod.SearchScreen
+import com.tvsausage.app.ui.settings.CategoriesScreen
 import com.tvsausage.app.ui.vod.SeriesDetailsScreen
 import com.tvsausage.app.ui.vod.VodPlayerScreen
 import com.tvsausage.app.ui.theme.TvSausageTheme
@@ -69,6 +70,7 @@ object Routes {
     const val SERIES = "series/{id}"
     const val VOD_PLAYER = "vod/{kind}/{id}?episode={episode}&start={start}"
     const val SEARCH = "search/{kind}"
+    const val CATEGORIES = "categories"
 
     fun search(kind: String) = "search/$kind"
 
@@ -109,8 +111,10 @@ private fun TvNavHost(nav: NavHostController) {
                 onOpenMovie = { nav.navigate(Routes.movie(it)) },
                 onOpenSeries = { nav.navigate(Routes.series(it)) },
                 onSearch = { kind -> nav.navigate(Routes.search(kind)) },
+                onCategories = { nav.navigate(Routes.CATEGORIES) },
             )
         }
+        composable(Routes.CATEGORIES) { CategoriesScreen() }
         composable(Routes.MOVIE, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments!!.getLong("id")
             MovieDetailsScreen(id = id, onPlay = { start -> nav.navigate(Routes.vodPlayer(MediaKind.VOD, id, startMs = start)) })

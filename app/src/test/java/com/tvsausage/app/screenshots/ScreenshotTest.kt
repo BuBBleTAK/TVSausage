@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
@@ -268,6 +270,74 @@ class ScreenshotTest {
             it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
         }
         assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
+    }
+
+    /** Ajoute un doublon décalé du programme en cours de TF1, comme dans certains guides réels. */
+    private fun insertOverlappingProgramme() = runBlocking {
+        val dao = app.container.database.epgDao()
+        val now = System.currentTimeMillis()
+        val current = dao.observeWindow(playlistId, now - 1, now + 1).first().first { it.title == "Le 20h" }
+        dao.insert(
+            listOf(
+                current.copy(id = 0, start = current.start + 10 * 60_000L, stop = current.stop + 10 * 60_000L, title = "Doublon chevauchant"),
+            ),
+        )
+    }
+
+    /** Liste des chaînes en mode « guide » : frise des programmes (en cours et suivants). */
+    @Test
+    fun liveTvGuideMode() {
+        insertOverlappingProgramme()
+        app.container.playlists.setGuideMode(true)
+        home(0)
+        settle()
+        focusable("TF1")
+        settle(1000)
+        // Programme suivant de TF1, visible dans la frise.
+        compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        // Un seul programme par créneau : le doublon qui chevauche « Le 20h » est écarté.
+        compose.onAllNodes(hasText("Doublon chevauchant")).assertCountEquals(0)
+        capture("1e-tv-mode-guide")
+        app.container.playlists.setGuideMode(false)
+    }
+
+    /** Catégories masquées : OK sur une catégorie la masque, elle disparaît des groupes. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hideCategoryWithRemote() {
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.settings.CategoriesScreen() } }
+        settle()
+        focusable("Sport")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(800)
+        compose.onNode(hasText("HIDDEN")).assertExists()
+        capture("10-categories-masquees")
+        val hidden = runBlocking {
+            app.container.playlists.hiddenGroups(playlistId, com.tvsausage.app.data.db.GroupKind.LIVE).first()
+        }
+        assertEquals(setOf("Sport"), hidden)
+    }
+
+    /** Réglages : l'interrupteur compacte / grille se pilote à la télécommande. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun channelListToggleWithRemote() {
+        val repo = app.container.playlists
+        repo.setGuideMode(false)
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.settings.SettingsScreen(onAddPlaylist = {}) } }
+        settle()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Grid"))
+        settle(300)
+        compose.onNode(hasText("Grid") and SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus)).requestFocus()
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(300)
+        assertEquals(true, repo.guideMode.value)
+        capture("11-reglages-liste-grille")
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(300)
+        assertEquals(false, repo.guideMode.value)
     }
 
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
