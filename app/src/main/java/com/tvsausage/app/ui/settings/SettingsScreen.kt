@@ -44,7 +44,7 @@ import com.tvsausage.app.ui.theme.SurfaceColor
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onAddPlaylist: () -> Unit) {
+fun SettingsScreen(onAddPlaylist: () -> Unit, onManageCategories: () -> Unit = {}) {
     val repo = LocalContext.current.appContainer.playlists
     val playlists by repo.playlists.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeId by repo.activePlaylistId.collectAsStateWithLifecycle()
@@ -69,6 +69,12 @@ fun SettingsScreen(onAddPlaylist: () -> Unit) {
         }
         item {
             PrimaryButton(onClick = onAddPlaylist) { Text(stringResource(R.string.add_playlist)) }
+        }
+
+        item { SectionTitle(stringResource(R.string.settings_display)) }
+        item { ChannelListOptions() }
+        item {
+            SecondaryButton(onClick = onManageCategories) { Text(stringResource(R.string.settings_hidden_categories)) }
         }
 
         item { SectionTitle(stringResource(R.string.settings_language)) }
@@ -138,6 +144,27 @@ private fun PlaylistCard(
                     else stringResource(R.string.settings_delete),
                 )
             }
+        }
+    }
+}
+
+/** Liste des chaînes : affichage actuel (compact) ou « guide » avec la frise des programmes. */
+@Composable
+private fun ChannelListOptions() {
+    val repo = LocalContext.current.appContainer.playlists
+    val guide by repo.guideMode.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            false to stringResource(R.string.settings_channels_compact),
+            true to stringResource(R.string.settings_channels_guide),
+        ).forEach { (value, label) ->
+            ListItem(
+                selected = guide == value,
+                onClick = { repo.setGuideMode(value) },
+                scale = ListItemDefaults.scale(focusedScale = 1f),
+                headlineContent = { Text(label) },
+                modifier = Modifier.width(420.dp).touchClick { repo.setGuideMode(value) },
+            )
         }
     }
 }

@@ -40,7 +40,9 @@ interface ChannelDao {
     @Query(
         "SELECT $CHANNEL_ITEM_COLUMNS FROM channels c " +
             "LEFT JOIN favorites f ON f.playlistId = c.playlistId AND f.streamUrl = c.streamUrl " +
-            "WHERE c.playlistId = :playlistId ORDER BY c.sortIndex",
+            "WHERE c.playlistId = :playlistId " +
+            "AND c.groupTitle NOT IN (SELECT name FROM hidden_groups WHERE playlistId = :playlistId AND kind = 'LIVE') " +
+            "ORDER BY c.sortIndex",
     )
     fun observeAll(playlistId: Long): Flow<List<ChannelItem>>
 

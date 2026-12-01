@@ -167,6 +167,33 @@ class MobileScreenshotTest {
         compose.onNode(hasContentDescription("Portrait / landscape")).assertDoesNotExist()
     }
 
+    /** Mode « guide » sur téléphone : frise des programmes sous chaque chaîne. */
+    @Test
+    fun liveTabGuideMode() {
+        app.container.playlists.setGuideMode(true)
+        home(0)
+        settle()
+        compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        capture("m13-tv-mode-guide")
+        app.container.playlists.setGuideMode(false)
+    }
+
+    /** Catégories masquées au doigt. */
+    @Test
+    fun hideCategoryWithTouch() {
+        compose.setContent { MobileTheme { com.tvsausage.app.ui.settings.CategoriesScreen(horizontalPadding = 16.dp, initialFocus = false) } }
+        settle()
+        compose.onNode(hasText("Movies")).performClick()
+        settle(500)
+        compose.onAllNodes(hasText("Comédie")).onFirst().performClick()
+        settle(800)
+        val hidden = runBlocking {
+            app.container.playlists.hiddenGroups(playlistId, MediaKind.VOD).first()
+        }
+        assertEquals(setOf("Comédie"), hidden)
+        capture("m14-categories-masquees")
+    }
+
     @Test
     fun moviesTab() {
         var opened = -1L

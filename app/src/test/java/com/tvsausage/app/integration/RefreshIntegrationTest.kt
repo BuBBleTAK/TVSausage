@@ -10,6 +10,7 @@ import com.tvsausage.app.data.MediaRepository
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.AppDatabase
 import com.tvsausage.app.data.db.MediaKind
+import com.tvsausage.app.data.db.GroupKind
 import com.tvsausage.app.data.epg.EpgRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -164,6 +165,35 @@ class RefreshIntegrationTest {
         val newDune = media.vodItems(id, GroupKey.FAVORITES).first().first()
         assertFalse(media.toggleFavorite(MediaKind.VOD, newDune.id))
         assertTrue(media.vodItems(id, GroupKey.FAVORITES).first().isEmpty())
+    }
+
+    /** Catégories masquées : absentes de « Tout », des ajouts récents et de la recherche. */
+    @Test
+    fun hiddenGroupsAreExcluded() = runBlocking {
+        val id = playlists.addXtream("Test", server.base, "user", "pass")
+        playlists.setGroupHidden(id, GroupKind.LIVE, "Sport", hidden = true)
+        playlists.setGroupHidden(id, MediaKind.VOD, "Comédie", hidden = true)
+        assertEquals(setOf("Sport"), playlists.hiddenGroups(id, GroupKind.LIVE).first())
+
+        val channels = playlists.channels(id, GroupKey.ALL).first().map { it.name }
+        assertTrue("beIN Sports 1" !in channels)
+        assertTrue("TF1" in channels)
+        val movies = media.vodItems(id, GroupKey.ALL).first().map { it.name }
+        assertTrue(movies.none { it.startsWith("Astérix") })
+        assertTrue(media.vodItems(id, GroupKey.RECENT).first().none { it.name.startsWith("Astérix") })
+        assertTrue(media.search(MediaKind.VOD, id, "asterix").isEmpty())
+
+        // Réaffichée : de retour partout.
+        playlists.setGroupHidden(id, MediaKind.VOD, "Comédie", hidden = false)
+        assertTrue(media.vodItems(id, GroupKey.ALL).first().any { it.name.startsWith("Astérix") })
+    }
+
+    @Test
+    fun migratesVersion3To4() {
+        val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
+        helper.createDatabase("migration-test-4", 3).close()
+        val db = helper.runMigrationsAndValidate("migration-test-4", 4, true)
+        db.query("SELECT COUNT(*) FROM hidden_groups").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
 
     @Test

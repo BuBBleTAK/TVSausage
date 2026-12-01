@@ -1,5 +1,9 @@
 package com.tvsausage.app.ui.mobile
 
+import com.tvsausage.app.ui.components.rememberGuideWindow
+import com.tvsausage.app.ui.components.GuideWindow
+import com.tvsausage.app.ui.components.GuideTimeHeader
+import com.tvsausage.app.ui.components.GuideTimeline
 import com.tvsausage.app.ui.player.PlayerViewModel
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
@@ -102,6 +106,7 @@ private enum class Tab(val icon: ImageVector, val label: Int) {
 @Composable
 fun MobileHome(
     onAddPlaylist: () -> Unit,
+    onCategories: () -> Unit = {},
     onOpenMovie: (Long) -> Unit,
     onOpenSeries: (Long) -> Unit,
     onSearch: (kind: String) -> Unit,
@@ -217,7 +222,7 @@ fun MobileHome(
                 Tab.MOVIES -> MobileMediaTab(moviesVm, onOpenMovie)
                 Tab.SERIES -> MobileMediaTab(seriesVm, onOpenSeries)
                 Tab.SETTINGS -> Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    SettingsScreen(onAddPlaylist = onAddPlaylist)
+                    SettingsScreen(onAddPlaylist = onAddPlaylist, onManageCategories = onCategories)
                 }
             }
         }
@@ -307,6 +312,9 @@ private fun MobileLiveTab(
     val nowPlaying by vm.nowPlaying.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val playing by vm.controller.channel.collectAsStateWithLifecycle()
+    val guideOn by vm.guideMode.collectAsStateWithLifecycle()
+    val guideData by vm.guide.collectAsStateWithLifecycle()
+    val guideWindow = rememberGuideWindow(MOBILE_GUIDE_SPAN_MS)
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         MobileWelcome(vm, onAddPlaylist)
@@ -338,6 +346,7 @@ private fun MobileLiveTab(
             else -> {
                 val listState = rememberLazyListState()
                 LaunchedEffect(selectedGroup) { listState.scrollToItem(0) }
+                if (guideOn) MobileGuideHeader(guideWindow)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -356,6 +365,8 @@ private fun MobileLiveTab(
                                 showFavoriteToast(context, !channel.favorite)
                             },
                             highlighted = preview != null && playing?.id == channel.id,
+                            guide = if (guideOn) vm.channelKey(channel)?.let { guideData[it] }.orEmpty() else null,
+                            guideWindow = guideWindow,
                         )
                     }
                 }
@@ -374,7 +385,13 @@ fun MobileChannelRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    guide: List<ProgrammeEntity>? = null,
+    guideWindow: GuideWindow? = null,
 ) {
+    if (guide != null && guideWindow != null) {
+        MobileGuideRow(channel, guide, guideWindow, onClick, onLongClick, modifier, highlighted)
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -514,3 +531,56 @@ private fun MobileMediaTab(vm: MediaViewModel, onOpen: (Long) -> Unit) {
         }
     }
 }
+
+private val MOBILE_GUIDE_NAME_WIDTH = 96.dp
+
+/** Ligne du mode « guide » : logo, nom sur deux lignes (colonne réduite), frise des programmes. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MobileGuideRow(
+    channel: ChannelItem,
+    programmes: List<ProgrammeEntity>,
+    window: GuideWindow,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier,
+    highlighted: Boolean,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChannelLogo(channel.logo, channel.name, size = 32.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            channel.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (highlighted) SunsetPink else Sand,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(MOBILE_GUIDE_NAME_WIDTH),
+        )
+        Spacer(Modifier.width(10.dp))
+        GuideTimeline(
+            programmes = programmes,
+            window = window,
+            emptyText = stringResource(R.string.epg_none),
+            modifier = Modifier.weight(1f).height(40.dp),
+        )
+    }
+}
+
+/** Graduations au-dessus de la liste, alignées sur la frise des lignes. */
+@Composable
+private fun MobileGuideHeader(window: GuideWindow) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.width(32.dp + 10.dp + MOBILE_GUIDE_NAME_WIDTH + 10.dp))
+        GuideTimeHeader(window, Modifier.weight(1f).height(16.dp), labelWidth = 40.dp)
+    }
+}
+
+/** Durée couverte par la frise sur téléphone (depuis la demi-heure en cours). */
+private const val MOBILE_GUIDE_SPAN_MS = 2 * 3_600_000L

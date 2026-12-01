@@ -270,6 +270,38 @@ class ScreenshotTest {
         assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
     }
 
+    /** Liste des chaînes en mode « guide » : frise des programmes (en cours et suivants). */
+    @Test
+    fun liveTvGuideMode() {
+        app.container.playlists.setGuideMode(true)
+        home(0)
+        settle()
+        focusable("TF1")
+        settle(1000)
+        // Programme suivant de TF1, visible dans la frise.
+        compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        capture("1e-tv-mode-guide")
+        app.container.playlists.setGuideMode(false)
+    }
+
+    /** Catégories masquées : OK sur une catégorie la masque, elle disparaît des groupes. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hideCategoryWithRemote() {
+        compose.setContent { TvSausageTheme { com.tvsausage.app.ui.settings.CategoriesScreen() } }
+        settle()
+        focusable("Sport")
+        settle(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        settle(800)
+        compose.onNode(hasText("HIDDEN")).assertExists()
+        capture("10-categories-masquees")
+        val hidden = runBlocking {
+            app.container.playlists.hiddenGroups(playlistId, com.tvsausage.app.data.db.GroupKind.LIVE).first()
+        }
+        assertEquals(setOf("Sport"), hidden)
+    }
+
     /** Premier lancement : le focus est dans le rail, et le rail est déplié. */
     @Test
     fun startupOpensRail() {

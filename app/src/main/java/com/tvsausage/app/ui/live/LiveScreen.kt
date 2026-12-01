@@ -1,5 +1,11 @@
 package com.tvsausage.app.ui.live
 
+import androidx.compose.foundation.layout.RowScope
+import com.tvsausage.app.data.db.ProgrammeEntity
+import com.tvsausage.app.ui.components.rememberGuideWindow
+import com.tvsausage.app.ui.components.GuideWindow
+import com.tvsausage.app.ui.components.GuideTimeHeader
+import com.tvsausage.app.ui.components.GuideTimeline
 import com.tvsausage.app.ui.components.appLifecycle
 import com.tvsausage.app.ui.components.SectionHeader
 import com.tvsausage.app.ui.components.SunsetTitle
@@ -234,6 +240,12 @@ private fun ChannelBrowser(
                 },
                 modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, top = 14.dp, bottom = 4.dp),
             )
+            val guideOn by vm.guideMode.collectAsStateWithLifecycle()
+            val guideData by vm.guide.collectAsStateWithLifecycle()
+            val guideWindow = rememberGuideWindow(GUIDE_SPAN_MS)
+            if (guideOn && !list.isNullOrEmpty()) {
+                GuideHeader(guideWindow, Modifier.fillMaxWidth().padding(start = 30.dp, end = 22.dp))
+            }
             Box(Modifier.weight(1f).fillMaxWidth().padding(start = 30.dp, end = 22.dp)) {
                 when {
                     list == null -> CenteredMessage(stringResource(R.string.loading))
@@ -257,6 +269,8 @@ private fun ChannelBrowser(
                         },
                         groupsState = groupsState,
                         firstItemFocus = firstItemFocus,
+                        guide = if (guideOn) { c -> vm.channelKey(c)?.let { guideData[it] }.orEmpty() } else null,
+                        guideWindow = guideWindow,
                     )
                 }
             }
@@ -384,6 +398,8 @@ private fun ChannelList(
     groupsState: GroupsState,
     firstItemFocus: FocusRequester,
     onFullscreenPreview: () -> Boolean,
+    guide: ((ChannelItem) -> List<ProgrammeEntity>)? = null,
+    guideWindow: GuideWindow? = null,
 ) {
     val listState = rememberLazyListState()
     val restoreIndex = remember(groupKey) {
@@ -427,7 +443,12 @@ private fun ChannelList(
                             onFullscreenPreview()
                     }
                     .onFocusChanged { if (it.isFocused) onFocused(channel) },
+                height = if (guide != null) GUIDE_ROW_HEIGHT else 32.dp,
             ) {
+                if (guide != null && guideWindow != null) {
+                    GuideChannelRow(channel, guide(channel), guideWindow)
+                    return@CompactRow
+                }
                 ChannelLogo(channel.logo, channel.name, size = 22.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -456,3 +477,43 @@ private fun ChannelList(
         }
     }
 }
+
+private val GUIDE_ROW_HEIGHT = 40.dp
+private val GUIDE_NAME_WIDTH = 200.dp
+
+/** Ligne du mode « guide » : logo, nom (colonne réduite), frise des programmes, favori. */
+@Composable
+private fun RowScope.GuideChannelRow(channel: ChannelItem, programmes: List<ProgrammeEntity>, window: GuideWindow) {
+    ChannelLogo(channel.logo, channel.name, size = 22.dp)
+    Spacer(Modifier.width(8.dp))
+    Text(
+        channel.name,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.width(GUIDE_NAME_WIDTH),
+    )
+    Spacer(Modifier.width(12.dp))
+    GuideTimeline(
+        programmes = programmes,
+        window = window,
+        emptyText = stringResource(R.string.epg_none),
+        modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp),
+    )
+    Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterEnd) {
+        if (channel.favorite) Icon(Icons.Filled.Star, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
+    }
+}
+
+/** Graduations au-dessus de la liste, alignées sur la frise des lignes. */
+@Composable
+private fun GuideHeader(window: GuideWindow, modifier: Modifier = Modifier) {
+    Row(modifier.padding(horizontal = 10.dp)) {
+        Spacer(Modifier.width(22.dp + 8.dp + GUIDE_NAME_WIDTH + 12.dp))
+        GuideTimeHeader(window, Modifier.weight(1f).height(18.dp))
+        Spacer(Modifier.width(22.dp))
+    }
+}
+
+/** Durée couverte par la frise sur TV (depuis la demi-heure en cours). */
+private const val GUIDE_SPAN_MS = 3 * 3_600_000L

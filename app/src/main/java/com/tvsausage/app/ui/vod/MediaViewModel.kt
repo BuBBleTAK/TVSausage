@@ -73,8 +73,10 @@ class MediaViewModel(container: AppContainer, val kind: String) : ViewModel() {
     val groups: StateFlow<List<MediaGroupRow>> = playlistId.flatMapLatest { id ->
         if (id == PlaylistRepository.NO_PLAYLIST) return@flatMapLatest flowOf(emptyList())
         val source = if (kind == MediaKind.VOD) media.vodGroups(id) else media.seriesGroups(id)
-        combine(source, media.favoriteCount(id, kind)) { groups, favorites ->
-            if (groups.isEmpty()) emptyList()
+        combine(source, media.favoriteCount(id, kind), playlists.hiddenGroups(id, kind)) { all, favorites, hidden ->
+            // Catégories masquées : ni dans la liste, ni dans le total de « Tout ».
+            val groups = all.filter { it.name !in hidden }
+            if (all.isEmpty()) emptyList()
             else buildList {
                 add(MediaGroupRow(GroupKey.ALL, null, groups.sumOf { it.itemCount }))
                 add(MediaGroupRow(GroupKey.FAVORITES, null, favorites))

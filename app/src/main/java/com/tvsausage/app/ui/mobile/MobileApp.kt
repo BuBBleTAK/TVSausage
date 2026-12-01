@@ -16,6 +16,7 @@ import androidx.navigation.navArgument
 import com.tvsausage.app.data.db.MediaKind
 import com.tvsausage.app.ui.Routes
 import com.tvsausage.app.ui.playlist.AddPlaylistScreen
+import com.tvsausage.app.ui.settings.CategoriesScreen
 
 /** Navigation de la version mobile : mêmes routes que la TV, écrans tactiles. */
 @Composable
@@ -25,6 +26,7 @@ fun MobileApp() {
         composable(Routes.HOME) {
             MobileHome(
                 onAddPlaylist = { nav.navigate(Routes.ADD_PLAYLIST) },
+                onCategories = { nav.navigate(Routes.CATEGORIES) },
                 onOpenMovie = { nav.navigate(Routes.movie(it)) },
                 onOpenSeries = { nav.navigate(Routes.series(it)) },
                 onSearch = { kind -> nav.navigate(Routes.search(kind)) },
@@ -71,6 +73,11 @@ fun MobileApp() {
                 startMs = args.getLong("start"),
                 onExit = { nav.popBackStack() },
             )
+        }
+        composable(Routes.CATEGORIES) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                CategoriesScreen(horizontalPadding = 16.dp, initialFocus = false)
+            }
         }
         composable(Routes.ADD_PLAYLIST) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

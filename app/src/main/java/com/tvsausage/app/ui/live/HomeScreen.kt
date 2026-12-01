@@ -85,6 +85,7 @@ fun HomeScreen(
     onOpenMovie: (id: Long) -> Unit,
     onOpenSeries: (id: Long) -> Unit,
     onSearch: (kind: String) -> Unit = {},
+    onCategories: () -> Unit = {},
     initialTab: Int? = null,
 ) {
     val container = LocalContext.current.appContainer
@@ -256,7 +257,7 @@ fun HomeScreen(
                     onSearch = { onSearch(MediaKind.SERIES) },
                 )
                 Section.SETTINGS -> Box(Modifier.padding(horizontal = 32.dp, vertical = 24.dp)) {
-                    SettingsScreen(onAddPlaylist = onAddPlaylist)
+                    SettingsScreen(onAddPlaylist = onAddPlaylist, onManageCategories = onCategories)
                 }
             }
         }
