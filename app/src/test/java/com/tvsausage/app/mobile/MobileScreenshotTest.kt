@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -167,13 +168,28 @@ class MobileScreenshotTest {
         compose.onNode(hasContentDescription("Portrait / landscape")).assertDoesNotExist()
     }
 
+    /** Ajoute un doublon décalé du programme en cours de TF1, comme dans certains guides réels. */
+    private fun insertOverlappingProgramme() = runBlocking {
+        val dao = app.container.database.epgDao()
+        val now = System.currentTimeMillis()
+        val current = dao.observeWindow(playlistId, now - 1, now + 1).first().first { it.title == "Le 20h" }
+        dao.insert(
+            listOf(
+                current.copy(id = 0, start = current.start + 10 * 60_000L, stop = current.stop + 10 * 60_000L, title = "Doublon chevauchant"),
+            ),
+        )
+    }
+
     /** Mode « guide » sur téléphone : frise des programmes sous chaque chaîne. */
     @Test
     fun liveTabGuideMode() {
+        insertOverlappingProgramme()
         app.container.playlists.setGuideMode(true)
         home(0)
         settle()
         compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        // Un seul programme par créneau : le doublon qui chevauche « Le 20h » est écarté.
+        compose.onAllNodes(hasText("Doublon chevauchant")).assertCountEquals(0)
         capture("m13-tv-mode-guide")
         app.container.playlists.setGuideMode(false)
     }

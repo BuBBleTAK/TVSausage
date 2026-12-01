@@ -515,5 +515,5 @@ private fun GuideHeader(window: GuideWindow, modifier: Modifier = Modifier) {
     }
 }
 
-/** Durée couverte par la frise sur TV (depuis la demi-heure en cours). */
-private const val GUIDE_SPAN_MS = 3 * 3_600_000L
+/** Durée couverte par la frise sur TV (3 h 30, dont la demi-heure précédente). */
+private const val GUIDE_SPAN_MS = 7 * 30 * 60_000L

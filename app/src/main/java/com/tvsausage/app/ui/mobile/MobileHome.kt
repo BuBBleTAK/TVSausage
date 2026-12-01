@@ -582,5 +582,5 @@ private fun MobileGuideHeader(window: GuideWindow) {
     }
 }
 
-/** Durée couverte par la frise sur téléphone (depuis la demi-heure en cours). */
-private const val MOBILE_GUIDE_SPAN_MS = 2 * 3_600_000L
+/** Durée couverte par la frise sur téléphone (2 h 30, dont la demi-heure précédente). */
+private const val MOBILE_GUIDE_SPAN_MS = 5 * 30 * 60_000L

@@ -244,8 +244,8 @@ class LiveViewModel(container: AppContainer) : ViewModel() {
 
     companion object {
         /** Fenêtre de la frise « guide » : un peu avant maintenant, et les heures qui suivent. */
-        const val GUIDE_BEFORE_MS = 30 * 60_000L
-        const val GUIDE_AFTER_MS = 3 * 3_600_000L
+        const val GUIDE_BEFORE_MS = 60 * 60_000L
+        const val GUIDE_AFTER_MS = 4 * 3_600_000L
         private const val EPG_FETCH_DELAY_MS = 400L
     }
 }

@@ -4,10 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,8 +34,28 @@ import com.tvsausage.app.ui.theme.TextMuted
 import kotlinx.coroutines.delay
 
 private const val HALF_HOUR = 30 * 60_000L
+private const val OVERLAP_TOLERANCE_MS = 60_000L
+private val MIN_TEXT_WIDTH = 40.dp
 
-/** Fenêtre de la frise « guide » : de la demi-heure en cours jusqu'à [durationMs] plus tard. */
+/**
+ * Un seul programme par créneau : certains guides contiennent des doublons ou des programmes qui
+ * se chevauchent pour une même chaîne. On garde le premier (par heure de début) et on écarte ceux
+ * qui commencent avant la fin du précédent.
+ */
+internal fun dedupeProgrammes(programmes: List<ProgrammeEntity>): List<ProgrammeEntity> {
+    val kept = ArrayList<ProgrammeEntity>(programmes.size)
+    programmes.sortedWith(compareBy<ProgrammeEntity>({ it.start }, { -it.stop })).forEach { p ->
+        if (p.stop <= p.start) return@forEach
+        val last = kept.lastOrNull()
+        if (last == null || p.start >= last.stop - OVERLAP_TOLERANCE_MS) kept += p
+    }
+    return kept
+}
+
+/**
+ * Fenêtre de la frise « guide » : démarre une demi-heure avant la demi-heure en cours, pour que
+ * le programme en cours soit toujours bien visible, et couvre [durationMs].
+ */
 data class GuideWindow(val start: Long, val end: Long, val now: Long) {
     fun fraction(time: Long): Float = ((time - start).toFloat() / (end - start)).coerceIn(0f, 1f)
 }
@@ -49,7 +70,7 @@ fun rememberGuideWindow(durationMs: Long): GuideWindow {
             now = System.currentTimeMillis()
         }
     }
-    val start = now - now % HALF_HOUR
+    val start = now - now % HALF_HOUR - HALF_HOUR
     return GuideWindow(start, start + durationMs, now)
 }
 
@@ -67,7 +88,9 @@ fun GuideTimeline(
 ) {
     BoxWithConstraints(modifier) {
         val width = maxWidth
-        val shown = programmes.filter { it.stop > window.start && it.start < window.end }
+        val shown = remember(programmes, window.start, window.end) {
+            dedupeProgrammes(programmes.filter { it.stop > window.start && it.start < window.end })
+        }
         if (shown.isEmpty() && emptyText != null) {
             Text(
                 emptyText,
@@ -77,10 +100,21 @@ fun GuideTimeline(
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp),
             )
         }
+        // Heure actuelle (sous les blocs, pour ne pas barrer les titres ; pas sur « aucune information »).
+        if (shown.isNotEmpty()) {
+            Box(
+                Modifier
+                    .offset(x = width * window.fraction(window.now) - 1.dp)
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(SunsetPink),
+            )
+        }
         shown.forEach { p ->
             val x0 = width * window.fraction(p.start)
             val x1 = width * window.fraction(p.stop)
             val current = p.start <= window.now && p.stop > window.now
+            val past = p.stop <= window.now
             val blockWidth = (x1 - x0 - 2.dp).coerceAtLeast(0.dp)
             Box(
                 Modifier
@@ -88,7 +122,7 @@ fun GuideTimeline(
                     .width(blockWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(6.dp))
-                    .background(LocalContentColor.current.copy(alpha = if (current) 0.16f else 0.07f)),
+                    .background(LocalContentColor.current.copy(alpha = if (current) 0.16f else if (past) 0.04f else 0.08f)),
             ) {
                 if (current) {
                     // Partie déjà diffusée du programme en cours, en dégradé coucher de soleil.
@@ -100,26 +134,18 @@ fun GuideTimeline(
                             .background(Brush.horizontalGradient(listOf(GoldenHour.copy(alpha = 0.25f), SunsetPink.copy(alpha = 0.35f)))),
                     )
                 }
-                if (blockWidth > 18.dp) {
+                if (blockWidth >= MIN_TEXT_WIDTH) {
                     Text(
                         p.title,
                         style = textStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = LocalContentColor.current.copy(alpha = if (current) 1f else 0.7f),
+                        color = LocalContentColor.current.copy(alpha = if (current) 1f else if (past) 0.35f else 0.7f),
                         modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 6.dp),
                     )
                 }
             }
         }
-        // Heure actuelle.
-        Box(
-            Modifier
-                .offset(x = width * window.fraction(window.now) - 1.dp)
-                .width(2.dp)
-                .fillMaxHeight()
-                .background(SunsetPink),
-        )
     }
 }
 
@@ -143,12 +169,19 @@ fun GuideTimeHeader(window: GuideWindow, modifier: Modifier = Modifier, labelWid
             }
             t += HALF_HOUR
         }
+        // Repère de l'heure actuelle : un petit triangle sous les heures, sans barrer le texte.
         Box(
             Modifier
-                .offset(x = width * window.fraction(window.now) - 1.dp)
-                .width(2.dp)
-                .fillMaxSize()
-                .background(SunsetPink.copy(alpha = 0.6f)),
+                .align(Alignment.BottomStart)
+                .offset(x = width * window.fraction(window.now) - 4.dp)
+                .size(8.dp, 5.dp)
+                .clip(GenericShape { size, _ ->
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width / 2f, size.height)
+                    close()
+                })
+                .background(SunsetPink),
         )
     }
 }

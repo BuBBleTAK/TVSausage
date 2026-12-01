@@ -270,9 +270,22 @@ class ScreenshotTest {
         assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
     }
 
+    /** Ajoute un doublon décalé du programme en cours de TF1, comme dans certains guides réels. */
+    private fun insertOverlappingProgramme() = runBlocking {
+        val dao = app.container.database.epgDao()
+        val now = System.currentTimeMillis()
+        val current = dao.observeWindow(playlistId, now - 1, now + 1).first().first { it.title == "Le 20h" }
+        dao.insert(
+            listOf(
+                current.copy(id = 0, start = current.start + 10 * 60_000L, stop = current.stop + 10 * 60_000L, title = "Doublon chevauchant"),
+            ),
+        )
+    }
+
     /** Liste des chaînes en mode « guide » : frise des programmes (en cours et suivants). */
     @Test
     fun liveTvGuideMode() {
+        insertOverlappingProgramme()
         app.container.playlists.setGuideMode(true)
         home(0)
         settle()
@@ -280,6 +293,8 @@ class ScreenshotTest {
         settle(1000)
         // Programme suivant de TF1, visible dans la frise.
         compose.onAllNodes(hasText("Le Grand Bleu")).onFirst().assertExists()
+        // Un seul programme par créneau : le doublon qui chevauche « Le 20h » est écarté.
+        compose.onAllNodes(hasText("Doublon chevauchant")).assertCountEquals(0)
         capture("1e-tv-mode-guide")
         app.container.playlists.setGuideMode(false)
     }
