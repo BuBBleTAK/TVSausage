@@ -63,6 +63,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tvsausage.app.ui.components.PillButton
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -184,16 +191,15 @@ fun MovieDetailsScreen(id: Long, onPlay: (startMs: Long) -> Unit) {
         Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 48.dp)) {
             Poster(m.poster, m.name)
             Spacer(Modifier.width(40.dp))
-            // Défilante : avec un titre sur deux lignes et un long résumé, les boutons restent
-            // accessibles (la sélection fait défiler jusqu'à eux).
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Pas de défilement : le résumé prend toute la place restante et sa police se réduit
+            // si besoin pour tenir en entier ; les boutons restent toujours visibles en dessous.
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 SunsetTitle(m.name, MaterialTheme.typography.displayMedium)
                 MetaText(metaLine(m.year, m.durationSecs, m.rating, m.genre))
                 Plot(
                     plot = m.plot,
                     pending = !m.infoLoaded && m.remoteId != null && error == null,
-                    maxLines = 6,
-                    exitDown = focus,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 Credits(m.director, m.cast)
                 error?.let {
@@ -257,12 +263,22 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
     Box(Modifier.fillMaxSize().background(Background)) {
         Backdrop(s.backdrop ?: s.cover)
         Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp)) {
-            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState())) {
-                Poster(s.cover, s.name, width = 160)
-                Spacer(Modifier.height(16.dp))
-                SunsetTitle(s.name, MaterialTheme.typography.headlineLarge)
-                MetaText(metaLine(s.year, null, s.rating, s.genre))
-                Plot(plot = s.plot, pending = loading && s.plot == null, maxLines = 6)
+            // Sans défilement (Android TV recentrerait la colonne sur le bouton et cacherait
+            // l'affiche) : affiche et titre côte à côte, le résumé prend la place restante.
+            Column(Modifier.width(420.dp).fillMaxHeight()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Poster(s.cover, s.name, width = 110)
+                    Spacer(Modifier.width(20.dp))
+                    Column {
+                        SunsetTitle(s.name, MaterialTheme.typography.headlineLarge, maxLines = 3)
+                        MetaText(metaLine(s.year, null, s.rating, s.genre))
+                    }
+                }
+                Plot(
+                    plot = s.plot,
+                    pending = loading && s.plot == null,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 Credits(s.director, s.cast)
                 FavoriteButton(favorite, vm::toggleFavorite, Modifier.padding(top = 16.dp))
             }
@@ -282,14 +298,14 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
                             items(seasons) { n ->
                                 val selected = n == season
                                 val mod = if (n == seasons.first()) Modifier.focusRequester(firstFocus) else Modifier
-                                if (selected) {
-                                    PrimaryButton(onClick = { season = n }, modifier = mod) { Text(stringResource(R.string.season_n, n)) }
-                                } else {
-                                    SecondaryButton(
-                                        onClick = { season = n },
-                                        modifier = mod.onFocusChanged { if (it.isFocused) season = n },
-                                    ) { Text(stringResource(R.string.season_n, n)) }
-                                }
+                                // Un seul bouton, dont seul le style change : passer de PrimaryButton à
+                                // SecondaryButton recréait le bouton sélectionné et la télécommande
+                                // perdait la sélection en changeant de saison.
+                                PillButton(
+                                    onClick = { season = n },
+                                    primary = selected,
+                                    modifier = mod.onFocusChanged { if (it.isFocused) season = n },
+                                ) { Text(stringResource(R.string.season_n, n)) }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -342,59 +358,43 @@ private fun MetaText(text: String) {
 }
 
 /**
- * Résumé limité à [maxLines] lignes. S'il est plus long, il devient sélectionnable (▲ depuis
- * les boutons) : ▲▼ font alors défiler le texte complet ; arrivé en bas, ▼ redescend aux boutons.
+ * Résumé en entier, sans défilement : la police part de 15 sp et se réduit (jusqu'à 11 sp) tant
+ * que le texte ne tient pas dans la place disponible. Au-delà, il est coupé par « … ».
  */
 @Composable
-private fun Plot(plot: String?, pending: Boolean, maxLines: Int = 6, exitDown: FocusRequester? = null) {
+private fun Plot(plot: String?, pending: Boolean, modifier: Modifier = Modifier) {
     val text = plot ?: stringResource(if (pending) R.string.loading_details else R.string.details_no_plot)
-    // Un cran sous bodyLarge (16 sp) : plus de texte visible sans défiler.
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.sp)
-    val density = LocalDensity.current
-    val maxHeight = with(density) { (style.lineHeight * maxLines).toDp() }
-    val step = with(density) { (style.lineHeight * 3).toPx() }
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    var focused by remember { mutableStateOf(false) }
-    val overflow = scroll.maxValue > 0
-
-    Column(Modifier.padding(top = 16.dp).fillMaxWidth(0.95f)) {
-        Box(
-            Modifier
-                .border(2.dp, if (focused) Sand.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-                .onFocusChanged { focused = it.isFocused }
-                .onPreviewKeyEvent { event ->
-                    if (!focused || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key.nativeKeyCode) {
-                        android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
-                            if (scroll.value < scroll.maxValue) { scope.launch { scroll.animateScrollBy(step) }; true }
-                            // Fin du résumé : retour au bouton principal (Lecture / Reprendre).
-                            else exitDown?.let { runCatching { it.requestFocus() }.isSuccess } ?: false
-                        android.view.KeyEvent.KEYCODE_DPAD_UP ->
-                            if (scroll.value > 0) { scope.launch { scroll.animateScrollBy(-step) }; true } else false
-                        else -> false
-                    }
-                }
-                .focusable(enabled = overflow)
-                .heightIn(max = maxHeight)
-                .verticalScroll(scroll, enabled = false),
-        ) {
-            Text(
-                text,
-                style = style,
-                color = if (plot == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (overflow) {
-            Text(
-                stringResource(if (focused) R.string.plot_scroll_hint else R.string.plot_more_hint).uppercase(),
-                style = Overline,
-                modifier = Modifier.padding(start = 10.dp, top = 6.dp),
-            )
-        }
+    val base = MaterialTheme.typography.bodyLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.padding(top = 14.dp).fillMaxWidth(0.95f)) {
+        val maxW = constraints.maxWidth
+        val maxH = constraints.maxHeight
+        val style = remember(text, maxW, maxH, base) { fitPlotStyle(measurer, text, base, maxW, maxH) }
+        val lineHeightPx = with(LocalDensity.current) { style.lineHeight.toPx() }
+        val maxLines = if (maxH == Constraints.Infinity) Int.MAX_VALUE else (maxH / lineHeightPx).toInt().coerceAtLeast(1)
+        Text(
+            text,
+            style = style,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            color = if (plot == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
+
+internal fun fitPlotStyle(measurer: TextMeasurer, text: String, base: TextStyle, maxWidth: Int, maxHeight: Int): TextStyle {
+    fun styleFor(size: Float) = base.copy(fontSize = size.sp, lineHeight = (size * 1.55f).sp)
+    var size = PLOT_MAX_SP
+    while (size > PLOT_MIN_SP) {
+        val measured = measurer.measure(text, styleFor(size), constraints = Constraints(maxWidth = maxWidth))
+        if (maxHeight == Constraints.Infinity || measured.size.height <= maxHeight) break
+        size -= 0.5f
+    }
+    return styleFor(size)
+}
+
+private const val PLOT_MAX_SP = 15f
+private const val PLOT_MIN_SP = 11f
 
 @Composable
 private fun Credits(director: String?, cast: String?) {

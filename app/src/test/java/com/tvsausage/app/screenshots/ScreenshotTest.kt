@@ -327,17 +327,41 @@ class ScreenshotTest {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val heightDp = play.height / compose.density.density
         assert(heightDp >= 36f && play.bottom <= screen.bottom) { "Bouton Lecture tronqué ou hors écran : $heightDp dp, $play" }
-        // Résumé tronqué : ▲ depuis Lecture le sélectionne, ▼ le fait défiler puis revient aux boutons.
-        compose.onNode(hasText("▲ READ THE FULL SUMMARY")).assertExists()
+        // Le résumé ne défile jamais : il n'est pas sélectionnable, ▲ depuis Lecture ne fait rien.
+        compose.onAllNodes(hasText(longPlot) and SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
+            .assertCountEquals(0)
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
         settle(600)
-        compose.onNode(hasText("▲▼ SCROLL · ▼ AT THE END: BUTTONS")).assertExists()
-        capture("4c-fiche-film-resume-selectionne")
-        repeat(12) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }; settle(400) }
-        val focusedTexts = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map {
-            it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() ?: "(sans texte)"
+        compose.onNode(hasText("Play") and isFocused()).assertExists()
+    }
+
+    /** Résumé réaliste (≈ 600 caractères, titre long) : affiché en entier, sans « … » ni défilement. */
+    @Test
+    fun realPlotFitsWithoutScrolling() {
+        val id = runBlocking {
+            app.container.media.vodItems(playlistId, GroupKey.ALL).first().first { it.name.startsWith("Inception") }.id
         }
-        assert(focusedTexts.any { "Play" in it }) { "Focus après le résumé : $focusedTexts" }
+        val plot = "L'ascension fulgurante de Matt Hagen, de gamin des rues de Gotham à star hollywoodienne, est " +
+            "brutalement interrompue lorsqu'un baron du crime le laisse atrocement défiguré. Abandonné de tous et " +
+            "n'ayant plus rien à perdre, Matt se tourne vers un traitement expérimental qui lui rend miraculeusement " +
+            "son apparence... mais altère profondément sa perception de la réalité. Il sombre alors dans une spirale " +
+            "destructrice, prêt à tout pour se venger de ceux qui l'ont trahi, quitte à perdre ce qui lui reste d'humanité."
+        app.container.database.openHelper.writableDatabase.execSQL(
+            "UPDATE vod SET name = ?, plot = ?, `cast` = ? WHERE id = ?",
+            arrayOf(
+                "Clayface (MULTI) FHD 2026",
+                plot,
+                "Tom Rhys Harries, Naomi Ackie, Eddie Marsan, Max Minghella, David Dencik, Francesca Corney, Ruby Sear, Wil Coban",
+                id,
+            ),
+        )
+        compose.setContent { TvSausageTheme { MovieDetailsScreen(id = id, onPlay = {}) } }
+        settle(2500)
+        capture("4c-fiche-film-resume-entier")
+        val node = compose.onNode(hasText(plot)).fetchSemanticsNode()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assert(layouts.isNotEmpty() && !layouts.first().hasVisualOverflow) { "Résumé coupé" }
     }
 
     /** Ajoute un doublon décalé du programme en cours de TF1, comme dans certains guides réels. */
@@ -453,6 +477,7 @@ class ScreenshotTest {
         compose.onNode(hasText("Remove favorite")).assertExists()
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun seriesDetails() {
         val id = runBlocking {
@@ -461,6 +486,21 @@ class ScreenshotTest {
         compose.setContent { TvSausageTheme { SeriesDetailsScreen(id = id, onPlayEpisode = { _, _ -> }) } }
         settle(3000)
         capture("5-fiche-serie")
+        // L'affiche reste entière à l'écran.
+        val poster = compose.onAllNodes(hasContentDescription("Lupin")).onFirst().fetchSemanticsNode()
+        assert(poster.positionInRoot.y >= 0f && poster.boundsInRoot.height >= poster.size.height - 1f) { "Affiche rognée" }
+        // ▶ sur « Season 1 » : « Season 2 » prend la sélection et ses épisodes s'affichent.
+        compose.onNode(hasText("Season 1") and isFocused()).assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        settle(800)
+        compose.onNode(hasText("Season 2") and isFocused()).assertExists()
+        compose.onAllNodes(hasText("Chapitre 6", substring = true)).onFirst().assertExists()
+        capture("5b-fiche-serie-saison-2")
+        // ◀ : retour à la saison 1, toujours sélectionnable.
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        settle(800)
+        compose.onNode(hasText("Season 1") and isFocused()).assertExists()
+        compose.onAllNodes(hasText("Chapitre 1", substring = true)).onFirst().assertExists()
     }
 
     /** ◀ depuis la première affiche : la colonne des groupes se redéploie et prend le focus. */
