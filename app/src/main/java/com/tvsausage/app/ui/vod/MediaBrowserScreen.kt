@@ -77,6 +77,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.tvsausage.app.R
+import com.tvsausage.app.appContainer
 import com.tvsausage.app.data.GroupKey
 import com.tvsausage.app.data.PlaylistRepository
 import com.tvsausage.app.data.db.MediaKind
@@ -115,6 +116,8 @@ fun MediaBrowserScreen(
     val searchFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // Mur d'affiches (réglage) : pas de grand aperçu, plusieurs rangées d'affiches.
+    val posterWall by context.appContainer.playlists.posterWall.collectAsStateWithLifecycle()
 
     if (playlistId == PlaylistRepository.NO_PLAYLIST) {
         CenteredMessage(stringResource(R.string.welcome_text))
@@ -151,7 +154,7 @@ fun MediaBrowserScreen(
             onConfirm = { scope.launch { firstItemFocus.requestFocusSoon() } },
         )
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            HeroBackdrop(focused?.backdrop ?: focused?.poster)
+            if (!posterWall) HeroBackdrop(focused?.backdrop ?: focused?.poster)
             // Loupe en haut à droite : recherche par titre.
             IconButton(
                 onClick = onSearch,
@@ -173,7 +176,9 @@ fun MediaBrowserScreen(
                 Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search))
             }
             Column(Modifier.fillMaxSize()) {
-                HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
+                if (!posterWall) {
+                    HeroInfo(focused, Modifier.fillMaxWidth(0.62f).height(262.dp).padding(start = 40.dp, top = 28.dp))
+                }
                 val list = items
                 SectionHeader(
                     title = selectedLabel,
@@ -181,7 +186,13 @@ fun MediaBrowserScreen(
                         val index = l.indexOfFirst { it.id == focusedId }
                         "${if (index >= 0) index + 1 else "–"} / ${l.size}"
                     },
-                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 32.dp, bottom = 6.dp),
+                    // En mur d'affiches, l'en-tête monte en haut, à gauche de la loupe.
+                    modifier = Modifier.fillMaxWidth().padding(
+                        start = 40.dp,
+                        end = if (posterWall) 104.dp else 32.dp,
+                        top = if (posterWall) 26.dp else 0.dp,
+                        bottom = if (posterWall) 0.dp else 6.dp,
+                    ),
                 )
                 when {
                     list == null -> CenteredMessage(stringResource(R.string.loading))
@@ -197,6 +208,7 @@ fun MediaBrowserScreen(
                         firstItemFocus = firstItemFocus,
                         searchFocus = searchFocus,
                         onLongPress = { id -> vm.toggleFavorite(id) { added -> showFavoriteToast(context, added) } },
+                        wallColumns = if (posterWall) WALL_COLUMNS else 0,
                     )
                 }
             }
@@ -288,7 +300,9 @@ private fun PosterGrid(
     firstItemFocus: FocusRequester,
     searchFocus: FocusRequester,
     onLongPress: (Long) -> Unit = {},
+    wallColumns: Int = 0,
 ) {
+    val density = LocalDensity.current
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
     // Plus grande valeur vue : quand seule la dernière rangée (incomplète) est affichée, le
@@ -315,22 +329,43 @@ private fun PosterGrid(
      * Remplace le défilement « pivot » qu'Android TV applique par défaut, qui laissait la rangée
      * du dessus à moitié visible et ramenait la grille en arrière.
      */
-    val topPadding = with(LocalDensity.current) { 6.dp.toPx() }
-    val rowAlignedSpec = remember(topPadding) {
+    val topPadding = with(density) { GRID_TOP.toPx() }
+    val rowGap = with(density) { GRID_ROW_GAP.toPx() }
+    /** Mur d'affiches : nombre de rangées entières (titre compris) qui tiennent à l'écran. */
+    fun fullRows(): Int {
+        val info = gridState.layoutInfo
+        val cell = info.visibleItemsInfo.firstOrNull()?.size?.height ?: return 1
+        return ((info.viewportSize.height - topPadding + rowGap) / (cell + rowGap)).toInt().coerceAtLeast(1)
+    }
+
+    val rowAlignedSpec = remember(topPadding, rowGap, wallColumns) {
         object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-                offset - topPadding
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val top = offset - topPadding
+                if (wallColumns == 0) return top
+                // Mur d'affiches : la rangée visée s'aligne toujours sur une position de rangée
+                // entière (hauteur réelle des cellules) : la plus proche parmi celles qui tiennent
+                // à l'écran. Cible stable pendant l'animation (Compose la recalcule à chaque image),
+                // on défile donc d'une rangée exactement et le haut de la suivante dépasse en bas.
+                val cell = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height?.toFloat() ?: size
+                val pitch = cell + rowGap
+                val slot = kotlin.math.round(top / pitch).toInt().coerceIn(0, fullRows() - 1)
+                return top - slot * pitch
+            }
         }
     }
 
     /** Sélectionne l'affiche [target] ; si sa rangée n'est pas encore composée, on l'affiche d'abord. */
-    fun focusItem(target: Int) {
+    fun focusItem(target: Int, down: Boolean) {
         itemFocus[target]?.let { if (runCatching { it.requestFocus() }.isSuccess) return }
         if (moving) return
         moving = true
         scope.launch {
             try {
-                gridState.scrollToItem(target - target % columns)
+                val row = target / columns
+                // En mur d'affiches, en descendant, la nouvelle rangée arrive en bas de l'écran.
+                val firstRow = if (wallColumns > 0 && down) (row - fullRows() + 1).coerceAtLeast(0) else row
+                gridState.scrollToItem(firstRow * columns)
                 repeat(3) {
                     withFrameNanos { }
                     itemFocus[target]?.let { it.requestFocus(); return@launch }
@@ -353,11 +388,16 @@ private fun PosterGrid(
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowAlignedSpec) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = 112.dp),
-            contentPadding = PaddingValues(start = 40.dp, end = 32.dp, top = 6.dp, bottom = 32.dp),
+            columns = if (wallColumns > 0) GridCells.Fixed(wallColumns) else GridCells.Adaptive(minSize = 112.dp),
+            contentPadding = PaddingValues(
+                start = 40.dp,
+                end = 32.dp,
+                top = GRID_TOP,
+                bottom = if (wallColumns > 0) WALL_BOTTOM else 32.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(GRID_ROW_GAP),
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged { groupsState.contentFocused = it.hasFocus }
@@ -386,11 +426,11 @@ private fun PosterGrid(
                             when (code) {
                                 android.view.KeyEvent.KEYCODE_DPAD_UP ->
                                     if (index < columns) runCatching { searchFocus.requestFocus() }.isSuccess
-                                    else { focusItem(index - columns); true }
+                                    else { focusItem(index - columns, down = false); true }
                                 android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
                                     val lastRow = (items.size - 1) / columns
                                     if (index / columns >= lastRow) true // dernière rangée : on reste
-                                    else { focusItem((index + columns).coerceAtMost(items.size - 1)); true }
+                                    else { focusItem((index + columns).coerceAtMost(items.size - 1), down = true); true }
                                 }
                                 else -> false
                             }
@@ -401,3 +441,9 @@ private fun PosterGrid(
         }
     }
 }
+
+/** Nombre d'affiches par rangée en mode « mur d'affiches ». */
+private const val WALL_COLUMNS = 7
+private val GRID_TOP = 6.dp
+private val GRID_ROW_GAP = 6.dp
+private val WALL_BOTTOM = 8.dp

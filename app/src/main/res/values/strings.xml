@@ -119,6 +119,9 @@
     <string name="settings_channel_list">Channel list</string>
     <string name="settings_channels_compact">Compact</string>
     <string name="settings_channels_guide">Grid</string>
+    <string name="settings_media_layout">Movies and series</string>
+    <string name="settings_media_preview">Preview</string>
+    <string name="settings_media_wall">Posters</string>
     <string name="settings_hidden_categories">Hidden categories</string>
     <string name="categories_hint">Press a category to hide it or show it again. Hidden categories also disappear from “All” and from search.</string>
     <string name="category_hidden">Hidden</string>

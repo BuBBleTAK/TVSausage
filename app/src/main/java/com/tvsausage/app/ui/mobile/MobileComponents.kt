@@ -188,7 +188,8 @@ fun MobilePoster(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Mod
         Text(
             item.name,
             style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
+            maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
