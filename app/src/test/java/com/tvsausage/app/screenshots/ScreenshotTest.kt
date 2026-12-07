@@ -185,9 +185,9 @@ class ScreenshotTest {
     }
 
     /** Aucune partie de l'affiche ni du titre [name] n'est visible (rangée sortie de l'écran). */
-    private fun assertRowHidden(name: String) {
+    private fun assertRowHidden(name: String, tolerancePx: Float = 0.5f) {
         compose.onAllNodes(hasText(name)).fetchSemanticsNodes().forEach {
-            assert(it.boundsInRoot.height <= 0.5f) { "« $name » encore visible : ${it.boundsInRoot}" }
+            assert(it.boundsInRoot.height <= tolerancePx) { "« $name » encore visible : ${it.boundsInRoot}" }
         }
     }
 
@@ -238,6 +238,74 @@ class ScreenshotTest {
         repeat(6) { compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
         settle(1500)
         compose.onNode(hasText("Matrix") and isFocused()).assertExists()
+    }
+
+    /** Mur d'affiches : pas d'aperçu, trois rangées entières, ▼ défile d'une rangée à la fois. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun posterWallShowsThreeFullRows() {
+        val now = System.currentTimeMillis() / 1000
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            app.container.database.mediaRefreshDao().insertVod(
+                List(40) { i ->
+                    com.tvsausage.app.data.db.VodEntity(
+                        playlistId = playlistId,
+                        sortIndex = 100 + i,
+                        remoteId = null,
+                        name = wallName(i),
+                        groupTitle = "Science-fiction",
+                        poster = null,
+                        streamUrl = "http://example.invalid/wall/$i",
+                        rating = 6.0 + i % 4,
+                        year = 2024,
+                        addedAt = now + 1000 - i,
+                    )
+                },
+            )
+        }
+        app.container.playlists.setPosterWall(true)
+        try {
+            home(1)
+            settle(1500)
+            focusable(wallName(0))
+            settle(800)
+            capture("2e-films-mur-affiches")
+            assertEquals(3, fullyVisibleRows())
+            // Quatre ▼ : on passe sous la troisième rangée, la grille défile d'une seule rangée.
+            repeat(3) {
+                compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+                settle(600)
+            }
+            // La sélection est descendue de trois rangées (sur la quatrième rangée).
+            val focusedNode = compose.onNode(isFocused()).fetchSemanticsNode()
+            val name = focusedNode.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+            assert(name.startsWith("Mur ")) { "Sélection inattendue : $name" }
+            val index = name.substring(4, 6).toInt()
+            assert(index > 0) { "La sélection n'a pas bougé" }
+            capture("2f-films-mur-affiches-rangee-4")
+            assertEquals(3, fullyVisibleRows())
+            // Tolérance : quelques pixels vides sous la dernière ligne du titre.
+            assertRowHidden(wallName(0), tolerancePx = 6f)
+        } finally {
+            app.container.playlists.setPosterWall(false)
+        }
+    }
+
+    private fun wallName(i: Int) =
+        if (i % 3 == 0) "Mur %02d : un titre assez long pour tenir sur deux lignes".format(i) else "Mur %02d".format(i)
+
+    /** Rangées d'affiches entièrement à l'écran (affiche et titre en dessous, sans rognure). */
+    private fun fullyVisibleRows(): Int {
+        val screenBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        fun whole(n: androidx.compose.ui.semantics.SemanticsNode): Boolean {
+            val top = n.positionInRoot.y
+            return top >= 0f && top + n.size.height <= screenBottom + 1f && n.boundsInRoot.height >= n.size.height - 1f
+        }
+        return (0 until 40).mapNotNull { i ->
+            // Deux nœuds par film : l'affiche (titre de repli fusionné) et le titre en dessous.
+            val nodes = compose.onAllNodes(hasText(wallName(i))).fetchSemanticsNodes()
+            if (nodes.size < 2 || !nodes.all(::whole)) null else nodes.maxOf { it.positionInRoot.y }.toInt() / 10
+        }.distinct().size
     }
 
     /** Fiche avec un long titre et un long résumé : les boutons restent entiers et visibles. */

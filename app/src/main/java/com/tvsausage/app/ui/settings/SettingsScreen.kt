@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.tvsausage.app.ui.mobile.isTelevision
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -167,16 +169,35 @@ private fun PlaylistCard(
 /** Liste des chaînes : affichage actuel (compact) ou « guide » avec la frise des programmes. */
 @Composable
 private fun ChannelListOptions() {
-    val repo = LocalContext.current.appContainer.playlists
+    val context = LocalContext.current
+    val repo = context.appContainer.playlists
     val guide by repo.guideMode.collectAsStateWithLifecycle()
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        Text(stringResource(R.string.settings_channel_list), style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.width(16.dp))
-        SegmentedToggle(
+    val wall by repo.posterWall.collectAsStateWithLifecycle()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ToggleRow(
+            label = stringResource(R.string.settings_channel_list),
             options = listOf(stringResource(R.string.settings_channels_compact), stringResource(R.string.settings_channels_guide)),
             selected = if (guide) 1 else 0,
             onSelect = { repo.setGuideMode(it == 1) },
         )
+        // Le grand aperçu des films et séries n'existe que sur TV.
+        if (context.isTelevision()) {
+            ToggleRow(
+                label = stringResource(R.string.settings_media_layout),
+                options = listOf(stringResource(R.string.settings_media_preview), stringResource(R.string.settings_media_wall)),
+                selected = if (wall) 1 else 0,
+                onSelect = { repo.setPosterWall(it == 1) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.widthIn(min = 180.dp))
+        Spacer(Modifier.width(16.dp))
+        SegmentedToggle(options = options, selected = selected, onSelect = onSelect)
     }
 }
 

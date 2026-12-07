@@ -55,6 +55,9 @@ fun metaLine(year: Int?, durationSecs: Int?, rating: Double?, genre: String?): S
     ).joinToString("  ·  ")
 }
 
+internal val POSTER_TITLE_TOP = 6.dp
+internal val POSTER_TITLE_BOTTOM = 10.dp
+
 @Composable
 fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
     Column(modifier) {
@@ -93,12 +96,14 @@ fun PosterCard(item: PosterItem, onClick: () -> Unit, modifier: Modifier = Modif
                 item.rating?.let { RatingBadge(it, Modifier.align(Alignment.BottomStart).padding(8.dp)) }
             }
         }
+        // Titre sur deux lignes (toujours deux, pour que les rangées restent alignées).
         Text(
             item.name,
             style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
+            maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 10.dp),
+            modifier = Modifier.padding(top = POSTER_TITLE_TOP, start = 2.dp, end = 2.dp, bottom = POSTER_TITLE_BOTTOM),
         )
     }
 }

@@ -119,6 +119,16 @@ class PlaylistRepository(
         _guideMode.value = enabled
     }
 
+    private val _posterWall = MutableStateFlow(prefs.getBoolean(KEY_POSTER_WALL, false))
+
+    /** Vrai : films et séries sans grand aperçu en haut, plusieurs rangées d'affiches (TV). */
+    val posterWall: StateFlow<Boolean> = _posterWall.asStateFlow()
+
+    fun setPosterWall(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_POSTER_WALL, enabled) }
+        _posterWall.value = enabled
+    }
+
     fun favoriteCount(playlistId: Long): Flow<Int> = channelDao.observeFavoriteCount(playlistId)
 
     fun channels(playlistId: Long, group: String): Flow<List<ChannelItem>> = when (group) {
@@ -474,6 +484,7 @@ class PlaylistRepository(
         private const val KEY_LAST_GROUP = "last_group"
         private const val KEY_LAST_SECTION = "last_section"
         private const val KEY_GUIDE_MODE = "guide_mode"
+        private const val KEY_POSTER_WALL = "poster_wall"
         private const val BATCH_SIZE = 1000
         const val DEMO_NAME = "iptv-org France"
         const val DEMO_URL = "https://iptv-org.github.io/iptv/countries/fr.m3u"
