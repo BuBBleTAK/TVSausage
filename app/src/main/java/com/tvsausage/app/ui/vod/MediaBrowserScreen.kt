@@ -24,7 +24,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -209,7 +208,7 @@ fun MediaBrowserScreen(
                         firstItemFocus = firstItemFocus,
                         searchFocus = searchFocus,
                         onLongPress = { id -> vm.toggleFavorite(id) { added -> showFavoriteToast(context, added) } },
-                        wallRows = if (posterWall) WALL_ROWS else 0,
+                        wallColumns = if (posterWall) WALL_COLUMNS else 0,
                     )
                 }
             }
@@ -301,18 +300,9 @@ private fun PosterGrid(
     firstItemFocus: FocusRequester,
     searchFocus: FocusRequester,
     onLongPress: (Long) -> Unit = {},
-    wallRows: Int = 0,
-) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    wallColumns: Int = 0,
+) {
     val density = LocalDensity.current
-    // Hauteur du titre sous l'affiche (deux lignes + marges, voir PosterCard), pour le calcul
-    // de la taille des affiches du mur.
-    val titleArea = with(density) { (MaterialTheme.typography.labelMedium.lineHeight * 2).toDp() } +
-        POSTER_TITLE_TOP + POSTER_TITLE_BOTTOM
-    // Mur d'affiches : largeur calculée pour que [wallRows] rangées entières tiennent en hauteur.
-    val wallPosterWidth = if (wallRows > 0) {
-        val rowHeight = (maxHeight - GRID_TOP - WALL_BOTTOM - GRID_ROW_GAP * (wallRows - 1)) / wallRows
-        ((rowHeight - titleArea) * (2f / 3f)).coerceIn(56.dp, 140.dp)
-    } else null
     val gridState = rememberLazyGridState()
     // Nombre de colonnes affichées : ◀ sur la première colonne ramène dans les groupes.
     // Plus grande valeur vue : quand seule la dernière rangée (incomplète) est affichée, le
@@ -341,20 +331,26 @@ private fun PosterGrid(
      */
     val topPadding = with(density) { GRID_TOP.toPx() }
     val rowGap = with(density) { GRID_ROW_GAP.toPx() }
-    val rowAlignedSpec = remember(topPadding, rowGap, wallRows) {
+    /** Mur d'affiches : nombre de rangées entières (titre compris) qui tiennent à l'écran. */
+    fun fullRows(): Int {
+        val info = gridState.layoutInfo
+        val cell = info.visibleItemsInfo.firstOrNull()?.size?.height ?: return 1
+        return ((info.viewportSize.height - topPadding + rowGap) / (cell + rowGap)).toInt().coerceAtLeast(1)
+    }
+
+    val rowAlignedSpec = remember(topPadding, rowGap, wallColumns) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val top = offset - topPadding
-                if (wallRows == 0) return top
-                // Mur d'affiches : on ne défile que si la rangée (titre compris) sort de l'écran,
-                // d'une rangée exactement (hauteur réelle des cellules), pour garder des rangées entières.
+                if (wallColumns == 0) return top
+                // Mur d'affiches : la rangée visée s'aligne toujours sur une position de rangée
+                // entière (hauteur réelle des cellules) : la plus proche parmi celles qui tiennent
+                // à l'écran. Cible stable pendant l'animation (Compose la recalcule à chaque image),
+                // on défile donc d'une rangée exactement et le haut de la suivante dépasse en bas.
                 val cell = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.size?.height?.toFloat() ?: size
                 val pitch = cell + rowGap
-                return when {
-                    top < 0f -> top
-                    offset + cell > containerSize -> offset - (topPadding + (wallRows - 1) * pitch)
-                    else -> 0f
-                }
+                val slot = kotlin.math.round(top / pitch).toInt().coerceIn(0, fullRows() - 1)
+                return top - slot * pitch
             }
         }
     }
@@ -368,7 +364,7 @@ private fun PosterGrid(
             try {
                 val row = target / columns
                 // En mur d'affiches, en descendant, la nouvelle rangée arrive en bas de l'écran.
-                val firstRow = if (wallRows > 0 && down) (row - wallRows + 1).coerceAtLeast(0) else row
+                val firstRow = if (wallColumns > 0 && down) (row - fullRows() + 1).coerceAtLeast(0) else row
                 gridState.scrollToItem(firstRow * columns)
                 repeat(3) {
                     withFrameNanos { }
@@ -392,12 +388,12 @@ private fun PosterGrid(
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowAlignedSpec) {
         LazyVerticalGrid(
             state = gridState,
-            columns = wallPosterWidth?.let { GridCells.FixedSize(it) } ?: GridCells.Adaptive(minSize = 112.dp),
+            columns = if (wallColumns > 0) GridCells.Fixed(wallColumns) else GridCells.Adaptive(minSize = 112.dp),
             contentPadding = PaddingValues(
                 start = 40.dp,
                 end = 32.dp,
                 top = GRID_TOP,
-                bottom = if (wallRows > 0) WALL_BOTTOM else 32.dp,
+                bottom = if (wallColumns > 0) WALL_BOTTOM else 32.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             // 6 dp + la marge de 10 dp sous chaque titre (voir PosterCard).
@@ -446,8 +442,8 @@ private fun PosterGrid(
     }
 }
 
-/** Nombre de rangées d'affiches entières affichées en mode « mur d'affiches ». */
-private const val WALL_ROWS = 3
+/** Nombre d'affiches par rangée en mode « mur d'affiches ». */
+private const val WALL_COLUMNS = 7
 private val GRID_TOP = 6.dp
 private val GRID_ROW_GAP = 6.dp
 private val WALL_BOTTOM = 8.dp

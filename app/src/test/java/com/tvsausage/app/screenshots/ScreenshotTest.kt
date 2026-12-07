@@ -240,10 +240,10 @@ class ScreenshotTest {
         compose.onNode(hasText("Matrix") and isFocused()).assertExists()
     }
 
-    /** Mur d'affiches : pas d'aperçu, trois rangées entières, ▼ défile d'une rangée à la fois. */
+    /** Mur d'affiches : pas d'aperçu, 7 affiches par rangée, ▼ défile d'une rangée à la fois. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun posterWallShowsThreeFullRows() {
+    fun posterWallShowsSevenPerRow() {
         val now = System.currentTimeMillis() / 1000
         runBlocking(kotlinx.coroutines.Dispatchers.IO) {
             app.container.database.mediaRefreshDao().insertVod(
@@ -270,20 +270,20 @@ class ScreenshotTest {
             focusable(wallName(0))
             settle(800)
             capture("2e-films-mur-affiches")
-            assertEquals(3, fullyVisibleRows())
-            // Quatre ▼ : on passe sous la troisième rangée, la grille défile d'une seule rangée.
-            repeat(3) {
+            // 7 affiches par rangée : les 6 films de démo puis « Mur 00 » sur la première,
+            // « Mur 01 » ouvre la deuxième.
+            val y = { i: Int -> compose.onAllNodes(hasText(wallName(i))).fetchSemanticsNodes().maxOf { it.positionInRoot.y } }
+            assertEquals(y(0), compose.onAllNodes(hasText("Matrix")).fetchSemanticsNodes().maxOf { it.positionInRoot.y })
+            assert(y(1) > y(0)) { "« Mur 01 » devrait ouvrir la deuxième rangée" }
+            assertEquals(2, fullyVisibleRows())
+            // ▼▼ : la troisième rangée (qui dépassait en bas) remonte d'une rangée exactement.
+            repeat(2) {
                 compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
                 settle(600)
             }
-            // La sélection est descendue de trois rangées (sur la quatrième rangée).
-            val focusedNode = compose.onNode(isFocused()).fetchSemanticsNode()
-            val name = focusedNode.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
-            assert(name.startsWith("Mur ")) { "Sélection inattendue : $name" }
-            val index = name.substring(4, 6).toInt()
-            assert(index > 0) { "La sélection n'a pas bougé" }
-            capture("2f-films-mur-affiches-rangee-4")
-            assertEquals(3, fullyVisibleRows())
+            capture("2f-films-mur-affiches-rangee-3")
+            compose.onNode(hasText(wallName(14)) and isFocused()).assertExists()
+            assertEquals(2, fullyVisibleRows())
             // Tolérance : quelques pixels vides sous la dernière ligne du titre.
             assertRowHidden(wallName(0), tolerancePx = 6f)
         } finally {
