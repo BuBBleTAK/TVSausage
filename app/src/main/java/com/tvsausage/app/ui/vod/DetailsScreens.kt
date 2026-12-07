@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -257,7 +258,7 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
         Backdrop(s.backdrop ?: s.cover)
         Row(Modifier.fillMaxSize().padding(horizontal = 56.dp, vertical = 40.dp)) {
             Column(Modifier.width(420.dp).verticalScroll(rememberScrollState())) {
-                Poster(s.cover, s.name, width = 200)
+                Poster(s.cover, s.name, width = 160)
                 Spacer(Modifier.height(16.dp))
                 SunsetTitle(s.name, MaterialTheme.typography.headlineLarge)
                 MetaText(metaLine(s.year, null, s.rating, s.genre))
@@ -313,7 +314,7 @@ fun SeriesDetailsScreen(id: Long, onPlayEpisode: (episodeId: Long, startMs: Long
 // --- Morceaux communs ----------------------------------------------------------------------------
 
 @Composable
-private fun Poster(url: String?, name: String, width: Int = 280) {
+private fun Poster(url: String?, name: String, width: Int = 220) {
     Box(
         Modifier
             .width(width.dp)
@@ -347,7 +348,8 @@ private fun MetaText(text: String) {
 @Composable
 private fun Plot(plot: String?, pending: Boolean, maxLines: Int = 6, exitDown: FocusRequester? = null) {
     val text = plot ?: stringResource(if (pending) R.string.loading_details else R.string.details_no_plot)
-    val style = MaterialTheme.typography.bodyLarge
+    // Un cran sous bodyLarge (16 sp) : plus de texte visible sans défiler.
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.sp)
     val density = LocalDensity.current
     val maxHeight = with(density) { (style.lineHeight * maxLines).toDp() }
     val step = with(density) { (style.lineHeight * 3).toPx() }
